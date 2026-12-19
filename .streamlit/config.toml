@@ -1,8 +1,26 @@
-[theme]
+[client]
+toolbarMode = "minimal"
+
+# Light mode: dark green accents, white cards
+[theme.light]
 primaryColor = "#15803d"
 backgroundColor = "#f4f4f5"
 secondaryBackgroundColor = "#ffffff"
 textColor = "#18181b"
 
-[client]
-toolbarMode = "minimal"
+[theme.light.sidebar]
+backgroundColor = "#15803d"
+secondaryBackgroundColor = "#ffffff"
+textColor = "#18181b"
+
+# Dark mode: light green accents, white text on the dark page
+[theme.dark]
+primaryColor = "#4ade80"
+backgroundColor = "#18181b"
+secondaryBackgroundColor = "#27272a"
+textColor = "#fafafa"
+
+[theme.dark.sidebar]
+backgroundColor = "#86efac"
+secondaryBackgroundColor = "#ffffff"
+textColor = "#052e16"
