@@ -1,4 +1,4 @@
-
+import altair as alt
 import pandas as pd
 import requests
 import streamlit as st
@@ -66,49 +66,122 @@ def nasa_solar_yield(lat, lon, efficiency=0.80):
 
 
 
-# ---------- Look (matches the wireframes) ----------
-GREEN = "#15803d"
-st.markdown(
-    """
-<style>
+# ---------- Look (matches the wireframes, follows light / dark mode) ----------
+# st.context.theme reads the theme the viewer picked (Light, Dark or system).
+# Every colour below is a CSS variable, so nothing in the layout is hard-coded.
+IS_DARK = getattr(st.context.theme, "type", None) == "dark"
+P = (
+    {  # dark mode: light green everywhere, light-green cards with black text
+        "green": "#4ade80", "green-strong": "#86efac", "on-green": "#052e16",
+        "card": "#dcfce7", "card-border": "#86efac", "card-text": "#0a0a0a", "card-sub": "#14532d",
+        "hl": "#86efac", "hl-border": "#4ade80", "hl-label": "#052e16", "note": "#14532d",
+        "side-label": "#052e16", "side-kicker": "#14532d", "grey": "#d4d4d8", "on-grey": "#0a0a0a",
+        "diesel": "#93c5fd", "grid": "#f9a8d4", "solar": "#fde047", "on-solar": "#0a0a0a",
+    }
+    if IS_DARK else
+    {  # light mode: dark green, white cards with dark text
+        "green": "#15803d", "green-strong": "#15803d", "on-green": "#ffffff",
+        "card": "#ffffff", "card-border": "#e4e4e7", "card-text": "#18181b", "card-sub": "#52525b",
+        "hl": "#f0fdf4", "hl-border": "#15803d", "hl-label": "#14532d", "note": "#15803d",
+        "side-label": "#ffffff", "side-kicker": "#dcfce7", "grey": "#a1a1aa", "on-grey": "#18181b",
+        "diesel": "#1d4ed8", "grid": "#be185d", "solar": "#ca8a04", "on-solar": "#0a0a0a",
+    }
+)
+GREEN = P["green"]
+SERIES = {"Diesel": P["diesel"], "Electric, grid": P["grid"], "Electric, solar hub": P["solar"]}
+VARS = ":root{" + "".join(f"--{k}:{v};" for k, v in P.items()) + "}"
+
+CSS = """
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
 html, body, [class*="css"], .stApp { font-family: Inter, system-ui, sans-serif; }
-.stApp { background: #f4f4f5; }
-[data-testid="stSidebar"] { background-color: #15803d; }
 [data-testid="stSidebar"] h1, [data-testid="stSidebar"] h2, [data-testid="stSidebar"] h3,
 [data-testid="stSidebar"] label, [data-testid="stSidebar"] label p,
 [data-testid="stSidebar"] [data-testid="stMarkdownContainer"] p,
-[data-testid="stSidebar"] [data-testid="stCaptionContainer"] { color: #ffffff !important; }
-[data-testid="stSidebar"] .side-kicker { color: #dcfce7; font-size: 12px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; }
+[data-testid="stSidebar"] [data-testid="stCaptionContainer"] p { color: var(--side-label) !important; }
+[data-testid="stSidebar"] .side-kicker { color: var(--side-kicker) !important; font-size: 12px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; }
 h1 { font-size: 30px !important; font-weight: 700 !important; letter-spacing: -0.01em; padding-bottom: 4px !important; }
 h3 { font-size: 17px !important; font-weight: 600 !important; padding-top: 12px !important; }
 .block-container { padding-top: 2.5rem; }
-[data-testid="stSidebar"] [data-testid="stCaptionContainer"] p { color: #f0fdf4 !important; }
-.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 16px; margin: 4px 0 8px; }
-.card { background: #fff; border: 1px solid #e4e4e7; border-radius: 10px; padding: 18px; display: flex; flex-direction: column; gap: 6px; }
-.card.hl { background: #f0fdf4; border: 2px solid #15803d; padding: 17px; }
-.card .lab { font-size: 13px; font-weight: 600; color: #52525b; }
-.card.hl .lab { color: #14532d; }
-.card .big { font-size: 28px; font-weight: 700; color: #18181b; line-height: 1.2; }
-.card .sub { font-size: 13px; color: #52525b; }
-.card .note { font-size: 12px; font-weight: 600; color: #15803d; }
-.strip { background: #fff; border: 1px solid #e4e4e7; border-radius: 10px; padding: 14px 18px; font-size: 14px; color: #3f3f46; display: flex; flex-wrap: wrap; gap: 8px 24px; margin-bottom: 8px; }
-[data-testid="stVerticalBlockBorderWrapper"]:has(> div > [data-testid="stVerticalBlock"]) { background: #fff; border-radius: 10px; }
-.costbar { display: flex; height: 36px; border-radius: 6px; overflow: hidden; font-size: 13px; font-weight: 600; }
-.costbar div { display: flex; align-items: center; padding: 0 12px; white-space: nowrap; overflow: hidden; }
-</style>
-""",
-    unsafe_allow_html=True,
-)
+
+.cards { display: flex; flex-wrap: wrap; gap: 16px; margin: 4px 0 8px; }
+.card { flex: 1 1 150px; min-width: 0; display: flex; flex-direction: column; gap: 6px;
+        background: var(--card); border: 1px solid var(--card-border); border-radius: 10px; padding: 18px; }
+.card .lab { font-size: 13px; font-weight: 600; color: var(--card-sub); }
+.card .big { font-size: clamp(20px, 2vw, 28px); font-weight: 700; color: var(--card-text); line-height: 1.2; overflow-wrap: anywhere; }
+.card .sub { font-size: 13px; color: var(--card-sub); }
+.card .note { font-size: 12px; font-weight: 600; color: var(--note); }
+.card.hl { background: var(--hl); border: 2px solid var(--hl-border); padding: 17px; }
+.card.hl .lab { color: var(--hl-label); }
+.card .lab { display: flex; align-items: center; gap: 8px; }
+.dot { width: 10px; height: 10px; border-radius: 50%; flex: none; }
+
+.strip { display: flex; flex-wrap: wrap; gap: 8px 24px; margin-bottom: 8px;
+         background: var(--card); border: 1px solid var(--card-border); border-radius: 10px;
+         padding: 14px 18px; font-size: 14px; color: var(--card-text); }
+
+.tbl-wrap { overflow-x: auto; margin: 4px 0 8px; }
+.tbl { width: 100%; min-width: 560px; border-collapse: separate; border-spacing: 0; font-size: 14px;
+       background: var(--card); color: var(--card-text); border: 1px solid var(--card-border); border-radius: 10px; overflow: hidden; }
+.tbl th, .tbl td { padding: 10px 12px; border-bottom: 1px solid var(--card-border); text-align: left; }
+.tbl th { font-size: 13px; font-weight: 600; color: var(--card-sub); }
+.tbl td.num, .tbl th.num { text-align: right; font-variant-numeric: tabular-nums; }
+.tbl tbody tr:last-child td { border-bottom: 0; }
+.st-key-inputs_card { background: var(--card); border: 1px solid var(--card-border); border-radius: 10px; padding: 6px 16px 10px; gap: 0; }
+.st-key-inputs_card [data-testid="stHorizontalBlock"] { border-bottom: 1px solid var(--card-border); padding: 6px 0; }
+.st-key-inputs_card [data-testid="stHorizontalBlock"]:last-child { border-bottom: 0; }
+.st-key-inputs_card p { color: var(--card-text) !important; margin: 0; font-size: 14px; }
+.st-key-inputs_card .hdr { color: var(--card-sub); font-size: 13px; font-weight: 600; }
+.st-key-inputs_card [data-baseweb="input"], .st-key-inputs_card [data-baseweb="input"] > div,
+.st-key-inputs_card input, .st-key-inputs_card [data-testid="stNumberInputContainer"],
+.st-key-inputs_card [data-testid="stNumberInputContainer"] button { background: #ffffff !important; color: #0a0a0a !important; }
+.st-key-inputs_card [data-testid="stNumberInputContainer"] button svg { fill: #0a0a0a; color: #0a0a0a; }
+.costbar { display: flex; height: 36px; margin-bottom: 8px; border-radius: 6px; overflow: hidden; font-size: 13px; font-weight: 600; }
+.costbar .seg { display: flex; align-items: center; min-width: 0; padding: 0 12px; white-space: nowrap; overflow: hidden; }
+.costbar .solar { background: var(--solar); color: var(--on-solar); }
+.costbar .battery { background: var(--grey); color: var(--on-grey); }
+"""
+st.markdown(f"<style>{VARS}{CSS}</style>", unsafe_allow_html=True)
 
 
 def cards(items):
-    """items: list of (label, big, sub, note, highlight)"""
+    """items: list of (label, big, sub, note, colour-key or None).
+    All cards share one look; a truck card gets a dot in its chart colour."""
     html = ""
-    for label, big, sub, note, hl in items:
+    for label, big, sub, note, colour in items:
+        dot = f'<span class="dot" style="background: var(--{colour})"></span>' if colour else ""
         n = f'<div class="note">{note}</div>' if note else ""
-        html += f'<div class="card{" hl" if hl else ""}"><div class="lab">{label}</div><div class="big">{big}</div><div class="sub">{sub}</div>{n}</div>'
+        html += f'<div class="card"><div class="lab">{dot}{label}</div><div class="big">{big}</div><div class="sub">{sub}</div>{n}</div>'
     st.markdown(f'<div class="cards">{html}</div>', unsafe_allow_html=True)
+
+
+def table(df, decimals=None):
+    """Theme-coloured HTML table: white in light mode, light green in dark mode."""
+    decimals = decimals or {}
+    nums = [c for c in df.columns if pd.api.types.is_numeric_dtype(df[c])]
+    head = "".join(f'<th class="{"num" if c in nums else ""}">{c}</th>' for c in df.columns)
+    body = ""
+    for _, row in df.iterrows():
+        cells = ""
+        for c in df.columns:
+            v = row[c]
+            if c in nums:
+                cells += f'<td class="num">{v:,.{decimals.get(c, 0)}f}</td>'
+            else:
+                cells += f"<td>{v}</td>"
+        body += f"<tr>{cells}</tr>"
+    st.markdown(f'<div class="tbl-wrap"><table class="tbl"><thead><tr>{head}</tr></thead><tbody>{body}</tbody></table></div>', unsafe_allow_html=True)
+
+
+def truck_bars(values):
+    """One bar per truck type: blue diesel, pink grid, yellow solar hub."""
+    df = pd.DataFrame({"Truck": list(values.keys()), "kg CO₂ per trip": list(values.values())})
+    chart = alt.Chart(df).mark_bar(cornerRadiusEnd=4).encode(
+        y=alt.Y("Truck:N", sort=list(values.keys()), title=None),
+        x=alt.X("kg CO₂ per trip:Q"),
+        color=alt.Color("Truck:N", scale=alt.Scale(domain=list(SERIES), range=list(SERIES.values())), legend=None),
+        tooltip=["Truck", alt.Tooltip("kg CO₂ per trip:Q", format=",.0f")],
+    ).properties(height=180)
+    st.altair_chart(chart, width="stretch")
 
 
 # ---------- Header and sidebar ----------
@@ -134,14 +207,27 @@ tab1, tab2, tab3, tab4 = st.tabs(["Factory comparison", "Fleet switch", "Solar c
 with tab4:
     st.subheader("Inputs behind every number")
     st.caption("Edit a value to update every tab.")
-    edited = st.data_editor(
-        DEFAULTS.drop(columns="key"),
-        disabled=["Parameter", "Unit", "Source"],
-        hide_index=True,
-        width="stretch",
-    )
+    FORMATS = {"solar_yield": ("%.0f", 10.0), "solar_cost_per_kw": ("%.0f", 10.0),
+               "battery_cost_per_kwh": ("%.0f", 5.0), "diesel_price_tk": ("%.0f", 1.0),
+               "grid_co2_per_kwh": ("%.3f", 0.005)}
+    values = {}
+    with st.container(key="inputs_card"):
+        widths = [3, 1.4, 1.6, 2.6]
+        hdr = st.columns(widths, vertical_alignment="center")
+        for col, name in zip(hdr, ["Parameter", "Value", "Unit", "Source"]):
+            col.markdown(f'<span class="hdr">{name}</span>', unsafe_allow_html=True)
+        for row in DEFAULTS.itertuples():
+            c = st.columns(widths, vertical_alignment="center")
+            c[0].markdown(row.Parameter)
+            fmt, step = FORMATS.get(row.key, ("%.2f", 0.01))
+            values[row.key] = c[1].number_input(
+                row.Parameter, value=float(row.Value), step=step, format=fmt,
+                key=row.key, label_visibility="collapsed",
+            )
+            c[2].markdown(row.Unit)
+            c[3].markdown(row.Source)
 
-i = dict(zip(DEFAULTS["key"], edited["Value"]))
+i = dict(values)
 i["night_share"] = night_share
 i["trucks_per_day"] = trucks_per_day
 
@@ -160,20 +246,17 @@ with tab1:
     g = trip["Electric, grid"] / trip["Diesel"] - 1
     sh = trip["Electric, solar hub"] / trip["Diesel"] - 1
     cards([
-        ("Diesel truck", f"{trip['Diesel']:.0f} kg CO₂", f"per trip · {litres:.0f} L diesel", None, False),
-        ("Electric truck · grid", f"{trip['Electric, grid']:.0f} kg CO₂", f"per trip · {kwh:.0f} kWh", f"{g:+.0%} vs diesel", False),
-        ("Electric truck · solar hub", f"{trip['Electric, solar hub']:.0f} kg CO₂", "per trip · night charging from grid", f"{sh:+.0%} vs diesel", True),
+        ("Diesel truck", f"{trip['Diesel']:.0f} kg CO₂", f"per trip · {litres:.0f} L diesel", None, "diesel"),
+        ("Electric truck · grid", f"{trip['Electric, grid']:.0f} kg CO₂", f"per trip · {kwh:.0f} kWh", f"{g:+.0%} vs diesel", "grid"),
+        ("Electric truck · solar hub", f"{trip['Electric, solar hub']:.0f} kg CO₂", "per trip · night charging from grid", f"{sh:+.0%} vs diesel", "solar"),
     ])
 
     st.subheader("CO₂ per trip, all factories")
     rows = [{**r, **co2_per_trip(r["Distance (km)"], i)} for r in FACTORIES.to_dict("records")]
-    table = pd.DataFrame(rows).round(0)
-    st.dataframe(table, hide_index=True, width="stretch")
+    table_df = pd.DataFrame(rows)
+    table(table_df)
     st.subheader("Selected route, by truck type")
-    st.bar_chart(
-        pd.DataFrame({"kg CO₂ per trip": list(trip.values())}, index=list(trip.keys())),
-        horizontal=True, color=GREEN,
-    )
+    truck_bars(trip)
 
 # ---------- Tab 2: Fleet switch ----------
 with tab2:
@@ -189,9 +272,9 @@ with tab2:
     cost_saved_crore = litres_saved * i["diesel_price_tk"] / 1e7
 
     cards([
-        ("CO₂ avoided per year", f"{co2_avoided_t:,.0f} t", f"at {share:.0%} switched", None, True),
-        ("Diesel saved per year", f"{litres_saved:,.0f} L", "fewer litres burned", None, False),
-        ("Fuel cost saved per year", f"Tk {cost_saved_crore:,.1f} crore", f"diesel at Tk {i['diesel_price_tk']:.0f} per L", None, False),
+        ("CO₂ avoided per year", f"{co2_avoided_t:,.0f} t", f"at {share:.0%} switched · charged from {source.lower()}", None, "grid" if source == "Grid" else "solar"),
+        ("Diesel saved per year", f"{litres_saved:,.0f} L", "fewer litres burned", None, None),
+        ("Fuel cost saved per year", f"Tk {cost_saved_crore:,.1f} crore", f"diesel at Tk {i['diesel_price_tk']:.0f} per L", None, None),
     ])
 
     shares = list(range(0, 101, 5))
@@ -203,7 +286,7 @@ with tab2:
         index=pd.Index(shares, name="% of trucks switched"),
     )
     st.subheader("CO₂ avoided as more trucks switch")
-    st.line_chart(curve, y_label="t CO₂ avoided per year", color=["#a1a1aa", GREEN])
+    st.line_chart(curve, y_label="t CO₂ avoided per year", color=[P["grid"], P["solar"]])
 
 # ---------- Tab 3: Solar charging hub ----------
 with tab3:
@@ -211,18 +294,17 @@ with tab3:
     per_trip_kwh = km * i["kwh_per_km"] / i["charge_eff"]
     total = h["solar_cost"] + h["battery_cost"]
     cards([
-        ("Electricity needed per day", f"{h['kwh_day']:,.0f} kWh", f"{trucks_per_day} trucks × {per_trip_kwh:.0f} kWh", None, False),
-        ("Solar panels needed", f"{h['solar_mw']:.1f} MW", f"at {i['solar_yield']:,.0f} kWh per kW per year", None, True),
-        ("Battery for night charging", f"{h['battery_mwh']:.1f} MWh", f"{night_share:.0%} of charging at night", None, False),
-        ("Build cost", f"${total:.1f} M", "solar + batteries", None, False),
-        ("CO₂ avoided per year", f"{trucks_per_day * 365 * (trip['Diesel'] - trip['Electric, solar hub']) / 1000:,.0f} t", "vs. diesel trucks", None, False),
+        ("Electricity needed per day", f"{h['kwh_day']:,.0f} kWh", f"{trucks_per_day} trucks × {per_trip_kwh:.0f} kWh", None, None),
+        ("Solar panels needed", f"{h['solar_mw']:.1f} MW", f"at {i['solar_yield']:,.0f} kWh per kW per year", None, None),
+        ("Battery for night charging", f"{h['battery_mwh']:.1f} MWh", f"{night_share:.0%} of charging at night", None, None),
+        ("Build cost", f"${total:.1f} M", "solar + batteries", None, None),
+        ("CO₂ avoided per year", f"{trucks_per_day * 365 * (trip['Diesel'] - trip['Electric, solar hub']) / 1000:,.0f} t", "vs. diesel trucks", None, None),
     ])
 
     st.subheader("Where the build cost goes")
-    sp = h["solar_cost"] / total * 100 if total else 100
     st.markdown(
-        f'<div class="costbar"><div style="width:{sp:.0f}%;background:{GREEN};color:#fff">Solar panels · ${h["solar_cost"]:.1f} M</div>'
-        f'<div style="width:{100 - sp:.0f}%;background:#a1a1aa;color:#18181b">Batteries · ${h["battery_cost"]:.1f} M</div></div>',
+        f'<div class="costbar"><div class="seg solar" style="flex:{h["solar_cost"]:.3f} 1 0">Solar panels · ${h["solar_cost"]:.1f} M</div>'
+        f'<div class="seg battery" style="flex:{h["battery_cost"]:.3f} 1 0">Batteries · ${h["battery_cost"]:.1f} M</div></div>',
         unsafe_allow_html=True,
     )
 
@@ -241,11 +323,10 @@ with tab3:
                 "CO₂ avoided (t per year)": trucks_per_day * 365 * (t["Diesel"] - t["Electric, solar hub"]) / 1000,
             }
         )
-    hub_df = pd.DataFrame(hub_rows).round(1)
-    hub_df["CO₂ avoided (t per year)"] = hub_df["CO₂ avoided (t per year)"].round(0).astype(int)
-    st.dataframe(hub_df, hide_index=True, width="stretch")
+    table(pd.DataFrame(hub_rows), {"Solar (MW)": 1, "Battery (MWh)": 1, "Cost ($ M)": 1})
 
     with st.expander("Check the solar yield with NASA data"):
         if st.button("Fetch NASA POWER data for Cumilla EPZ"):
             y = nasa_solar_yield(23.45, 91.19)
             st.write(f"NASA POWER: about **{y:,.0f} kWh per kW per year** (80% system efficiency). Model uses {i['solar_yield']:,.0f}.")
+
