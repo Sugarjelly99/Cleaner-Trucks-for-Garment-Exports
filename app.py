@@ -2,6 +2,7 @@ import altair as alt
 import pandas as pd
 import requests
 import streamlit as st
+import streamlit.components.v1 as components
 
 st.set_page_config(page_title="Cleaner trucks for garment exports", layout="wide")
 
@@ -19,6 +20,22 @@ DEFAULTS = pd.DataFrame(
         ["solar_cost_per_kw", "Solar installed cost", 691, "$ per kW", "IRENA 2024"],
         ["battery_cost_per_kwh", "Battery storage cost", 192, "$ per kWh", "IRENA 2024"],
         ["diesel_price_tk", "Diesel price", 135, "Tk per L", "Govt retail price, Dec 2026"],
+    ],
+    columns=["key", "Parameter", "Value", "Unit", "Source"],
+)
+
+RAIL_DEFAULTS = pd.DataFrame(
+    [
+        ["road_km_corridor", "Road distance, Dhaka–Chattogram highway", 250, "km", "Prothom Alo (Roads and Highways Dept.)"],
+        ["teu_per_truck", "Containers per truck", 2, "TEU", "Assumption: one 40 ft container"],
+        ["rail_km", "Rail route, Chattogram–Kamalapur", 325, "km", "Financial Express"],
+        ["rail_diesel_per_train", "Diesel per loaded container train", 1030, "L per trip", "Financial Express (estimate)"],
+        ["teu_per_train", "Containers per train", 62, "TEU", "TBS, Chittagong Port Authority"],
+        ["port_teu_year", "Chattogram port containers per year", 3518841, "TEU", "Chittagong Port Authority, FY2025-26"],
+        ["rail_share_now", "Rail share of port containers now", 0.027, "share", "National Port Strategy 2026 (2024 figure)"],
+        ["trains_now", "Container trains running per day", 4, "trains (both ways)", "Daily Star: about 2 pairs on most days"],
+        ["kamalapur_cap", "Kamalapur ICD capacity", 100000, "TEU per year", "Financial Express: 90,000–100,000"],
+        ["dhirasram_cap", "Planned Dhirasram ICD capacity", 500000, "TEU per year", "Logistics Cluster / Bangladesh Railway"],
     ],
     columns=["key", "Parameter", "Value", "Unit", "Source"],
 )
@@ -76,7 +93,7 @@ P = (
         "card": "#dcfce7", "card-border": "#86efac", "card-text": "#0a0a0a", "card-sub": "#14532d",
         "hl": "#86efac", "hl-border": "#4ade80", "hl-label": "#052e16", "note": "#14532d",
         "side-label": "#052e16", "side-kicker": "#14532d", "grey": "#d4d4d8", "on-grey": "#0a0a0a",
-        "diesel": "#93c5fd", "grid": "#f9a8d4", "solar": "#fde047", "on-solar": "#0a0a0a",
+        "diesel": "#93c5fd", "grid": "#f9a8d4", "solar": "#fde047", "rail": "#5eead4", "on-solar": "#0a0a0a",
     }
     if IS_DARK else
     {  # light mode: dark green, white cards with dark text
@@ -84,11 +101,13 @@ P = (
         "card": "#ffffff", "card-border": "#e4e4e7", "card-text": "#18181b", "card-sub": "#52525b",
         "hl": "#f0fdf4", "hl-border": "#15803d", "hl-label": "#14532d", "note": "#15803d",
         "side-label": "#ffffff", "side-kicker": "#dcfce7", "grey": "#a1a1aa", "on-grey": "#18181b",
-        "diesel": "#1d4ed8", "grid": "#be185d", "solar": "#ca8a04", "on-solar": "#0a0a0a",
+        "diesel": "#1d4ed8", "grid": "#be185d", "solar": "#ca8a04", "rail": "#0f766e", "on-solar": "#0a0a0a",
     }
 )
 GREEN = P["green"]
-SERIES = {"Diesel": P["diesel"], "Electric, grid": P["grid"], "Electric, solar hub": P["solar"]}
+SERIES = {"Diesel": P["diesel"], "Electric, grid": P["grid"], "Electric, solar hub": P["solar"],
+          "Diesel truck": P["diesel"], "Electric truck, grid": P["grid"],
+          "Electric truck, solar hub": P["solar"], "Diesel train": P["rail"]}
 VARS = ":root{" + "".join(f"--{k}:{v};" for k, v in P.items()) + "}"
 
 CSS = """
@@ -126,21 +145,54 @@ h3 { font-size: 17px !important; font-weight: 600 !important; padding-top: 12px 
 .tbl th { font-size: 13px; font-weight: 600; color: var(--card-sub); }
 .tbl td.num, .tbl th.num { text-align: right; font-variant-numeric: tabular-nums; }
 .tbl tbody tr:last-child td { border-bottom: 0; }
-.st-key-inputs_card { background: var(--card); border: 1px solid var(--card-border); border-radius: 10px; padding: 6px 16px 10px; gap: 0; }
-.st-key-inputs_card [data-testid="stHorizontalBlock"] { border-bottom: 1px solid var(--card-border); padding: 6px 0; }
-.st-key-inputs_card [data-testid="stHorizontalBlock"]:last-child { border-bottom: 0; }
-.st-key-inputs_card p { color: var(--card-text) !important; margin: 0; font-size: 14px; }
-.st-key-inputs_card .hdr { color: var(--card-sub); font-size: 13px; font-weight: 600; }
+.st-key-inputs_card, .st-key-inputs_card_rail { background: var(--card); border: 1px solid var(--card-border); border-radius: 10px; padding: 6px 16px 10px; gap: 0; }
+.st-key-inputs_card [data-testid="stHorizontalBlock"], .st-key-inputs_card_rail [data-testid="stHorizontalBlock"] { border-bottom: 1px solid var(--card-border); padding: 6px 0; }
+.st-key-inputs_card [data-testid="stHorizontalBlock"]:last-child, .st-key-inputs_card_rail [data-testid="stHorizontalBlock"]:last-child { border-bottom: 0; }
+.st-key-inputs_card p, .st-key-inputs_card_rail p { color: var(--card-text) !important; margin: 0; font-size: 14px; }
+.st-key-inputs_card .hdr, .st-key-inputs_card_rail .hdr { color: var(--card-sub); font-size: 13px; font-weight: 600; }
 .st-key-inputs_card [data-baseweb="input"], .st-key-inputs_card [data-baseweb="input"] > div,
 .st-key-inputs_card input, .st-key-inputs_card [data-testid="stNumberInputContainer"],
-.st-key-inputs_card [data-testid="stNumberInputContainer"] button { background: #ffffff !important; color: #0a0a0a !important; }
-.st-key-inputs_card [data-testid="stNumberInputContainer"] button svg { fill: #0a0a0a; color: #0a0a0a; }
+.st-key-inputs_card [data-testid="stNumberInputContainer"] button,
+.st-key-inputs_card_rail [data-baseweb="input"], .st-key-inputs_card_rail [data-baseweb="input"] > div,
+.st-key-inputs_card_rail input, .st-key-inputs_card_rail [data-testid="stNumberInputContainer"],
+.st-key-inputs_card_rail [data-testid="stNumberInputContainer"] button { background: #ffffff !important; color: #0a0a0a !important; }
+.st-key-inputs_card [data-testid="stNumberInputContainer"] button svg, .st-key-inputs_card_rail [data-testid="stNumberInputContainer"] button svg { fill: #0a0a0a; color: #0a0a0a; }
 .costbar { display: flex; height: 36px; margin-bottom: 8px; border-radius: 6px; overflow: hidden; font-size: 13px; font-weight: 600; }
 .costbar .seg { display: flex; align-items: center; min-width: 0; padding: 0 12px; white-space: nowrap; overflow: hidden; }
 .costbar .solar { background: var(--solar); color: var(--on-solar); }
 .costbar .battery { background: var(--grey); color: var(--on-grey); }
 """
-st.markdown(f"<style>{VARS}{CSS}</style>", unsafe_allow_html=True)
+st.markdown(f"<style>{VARS}{CSS}.st-key-theme_sync{{display:none}}</style>", unsafe_allow_html=True)
+
+# Switching Light/Dark in the app menu doesn't rerun the app, so st.context.theme would
+# keep the old value. This watcher checks the page background and, when the theme no longer
+# matches the colours drawn, presses the hidden "Sync theme" button to rerun once.
+THEME_WATCHER = (
+    f"""<script>
+    const doc = window.parent.document;
+    const drawn = "{'dark' if IS_DARK else 'light'}";
+    let pressed = false;
+    function shown() {{
+      const app = doc.querySelector('.stApp');
+      if (!app) return null;
+      const rgb = getComputedStyle(app).backgroundColor.match(/\\d+/g);
+      if (!rgb) return null;
+      const light = 0.299 * rgb[0] + 0.587 * rgb[1] + 0.114 * rgb[2];
+      return light < 128 ? 'dark' : 'light';
+    }}
+    setInterval(() => {{
+      const t = shown();
+      if (t && t !== drawn && !pressed) {{
+        const btn = doc.querySelector('.st-key-theme_sync button');
+        if (btn) {{ pressed = true; btn.click(); }}
+      }}
+    }}, 400);
+    </script>"""
+)
+if hasattr(st, "iframe"):          # Streamlit 1.5x and later
+    st.iframe(THEME_WATCHER, height=1)
+else:                              # older Streamlit
+    components.html(THEME_WATCHER, height=0)
 
 
 def cards(items):
@@ -172,23 +224,23 @@ def table(df, decimals=None):
     st.markdown(f'<div class="tbl-wrap"><table class="tbl"><thead><tr>{head}</tr></thead><tbody>{body}</tbody></table></div>', unsafe_allow_html=True)
 
 
-def truck_bars(values):
-    """One bar per truck type: blue diesel, pink grid, yellow solar hub."""
-    df = pd.DataFrame({"Truck": list(values.keys()), "kg CO₂ per trip": list(values.values())})
+def truck_bars(values, label="kg CO₂ per trip"):
+    """One bar per mode: blue diesel truck, pink grid, yellow solar hub, teal train."""
+    df = pd.DataFrame({"Mode": list(values.keys()), label: list(values.values())})
     chart = alt.Chart(df).mark_bar(cornerRadiusEnd=4).encode(
-        y=alt.Y("Truck:N", sort=list(values.keys()), title=None),
-        x=alt.X("kg CO₂ per trip:Q"),
-        color=alt.Color("Truck:N", scale=alt.Scale(domain=list(SERIES), range=list(SERIES.values())), legend=None),
-        tooltip=["Truck", alt.Tooltip("kg CO₂ per trip:Q", format=",.0f")],
-    ).properties(height=180)
+        y=alt.Y("Mode:N", sort=list(values.keys()), title=None, axis=alt.Axis(labelLimit=220)),
+        x=alt.X(f"{label}:Q"),
+        color=alt.Color("Mode:N", scale=alt.Scale(domain=list(SERIES), range=list(SERIES.values())), legend=None),
+        tooltip=["Mode", alt.Tooltip(f"{label}:Q", format=",.0f")],
+    ).properties(height=46 * len(values) + 40)
     st.altair_chart(chart, width="stretch")
 
 
 # ---------- Header and sidebar ----------
 st.title("Cleaner trucks for garment exports")
 st.caption(
-    "CO₂ from trucking garment containers to Chattogram port: diesel truck vs. "
-    "electric truck on the grid vs. electric truck charged at a solar hub."
+    "CO₂ from moving garment containers to Chattogram port: diesel truck vs. electric truck "
+    "on the grid vs. electric truck charged at a solar hub, and what shifting containers to rail would change."
 )
 
 with st.sidebar:
@@ -200,32 +252,45 @@ with st.sidebar:
     night_label = st.selectbox("Share of charging at night", ["0% (all midday)", "20%", "50%", "100%"], index=2)
     night_share = int(night_label.split("%")[0]) / 100
     st.caption("All other values are on the Inputs tab.")
+    st.button("Sync theme", key="theme_sync")  # hidden; pressed by the theme watcher below
 
-tab1, tab2, tab3, tab4 = st.tabs(["Factory comparison", "Fleet switch", "Solar charging hub", "Inputs"])
+tab1, tab2, tab3, tab4, tab5 = st.tabs(["Factory comparison", "Fleet switch", "Solar charging hub", "Road vs rail", "Inputs"])
 
 # Inputs tab first, so its edited values feed every other tab
-with tab4:
+with tab5:
     st.subheader("Inputs behind every number")
     st.caption("Edit a value to update every tab.")
     FORMATS = {"solar_yield": ("%.0f", 10.0), "solar_cost_per_kw": ("%.0f", 10.0),
                "battery_cost_per_kwh": ("%.0f", 5.0), "diesel_price_tk": ("%.0f", 1.0),
                "grid_co2_per_kwh": ("%.3f", 0.005)}
+    FORMATS.update({"road_km_corridor": ("%.0f", 5.0), "teu_per_truck": ("%.0f", 1.0),
+                    "rail_km": ("%.0f", 5.0), "rail_diesel_per_train": ("%.0f", 10.0),
+                    "teu_per_train": ("%.0f", 1.0), "port_teu_year": ("%.0f", 10000.0),
+                    "rail_share_now": ("%.3f", 0.001), "trains_now": ("%.0f", 1.0),
+                    "kamalapur_cap": ("%.0f", 10000.0), "dhirasram_cap": ("%.0f", 10000.0)})
     values = {}
-    with st.container(key="inputs_card"):
-        widths = [3, 1.4, 1.6, 2.6]
-        hdr = st.columns(widths, vertical_alignment="center")
-        for col, name in zip(hdr, ["Parameter", "Value", "Unit", "Source"]):
-            col.markdown(f'<span class="hdr">{name}</span>', unsafe_allow_html=True)
-        for row in DEFAULTS.itertuples():
-            c = st.columns(widths, vertical_alignment="center")
-            c[0].markdown(row.Parameter)
-            fmt, step = FORMATS.get(row.key, ("%.2f", 0.01))
-            values[row.key] = c[1].number_input(
-                row.Parameter, value=float(row.Value), step=step, format=fmt,
-                key=row.key, label_visibility="collapsed",
-            )
-            c[2].markdown(row.Unit)
-            c[3].markdown(row.Source)
+
+    def input_rows(df, key):
+        with st.container(key=key):
+            widths = [3, 1.4, 1.6, 2.6]
+            hdr = st.columns(widths, vertical_alignment="center")
+            for col, name in zip(hdr, ["Parameter", "Value", "Unit", "Source"]):
+                col.markdown(f'<span class="hdr">{name}</span>', unsafe_allow_html=True)
+            for row in df.itertuples():
+                c = st.columns(widths, vertical_alignment="center")
+                c[0].markdown(row.Parameter)
+                fmt, step = FORMATS.get(row.key, ("%.2f", 0.01))
+                values[row.key] = c[1].number_input(
+                    row.Parameter, value=float(row.Value), step=step, format=fmt,
+                    key=row.key, label_visibility="collapsed",
+                )
+                c[2].markdown(row.Unit)
+                c[3].markdown(row.Source)
+
+    st.markdown("**Trucks and solar**")
+    input_rows(DEFAULTS, "inputs_card")
+    st.markdown("**Road vs rail**")
+    input_rows(RAIL_DEFAULTS, "inputs_card_rail")
 
 i = dict(values)
 i["night_share"] = night_share
@@ -329,4 +394,67 @@ with tab3:
         if st.button("Fetch NASA POWER data for Cumilla EPZ"):
             y = nasa_solar_yield(23.45, 91.19)
             st.write(f"NASA POWER: about **{y:,.0f} kWh per kW per year** (80% system efficiency). Model uses {i['solar_yield']:,.0f}.")
+
+# ---------- Tab 4: Road vs rail ----------
+with tab4:
+    st.markdown(
+        f'<div class="strip"><span><b>Corridor:</b> Dhaka ↔ Chattogram port</span>'
+        f'<span>Road ≈ {i["road_km_corridor"]:.0f} km</span>'
+        f'<span>Rail ≈ {i["rail_km"]:.0f} km (to Kamalapur ICD)</span></div>',
+        unsafe_allow_html=True,
+    )
+    road_l_teu = i["road_km_corridor"] * i["diesel_l_per_km"] / i["teu_per_truck"]
+    rail_l_teu = i["rail_diesel_per_train"] / i["teu_per_train"]
+    grid_teu = i["road_km_corridor"] * i["kwh_per_km"] / i["charge_eff"] * i["grid_co2_per_kwh"] / i["teu_per_truck"]
+    per_teu = {
+        "Diesel truck": road_l_teu * i["co2_per_litre"],
+        "Electric truck, grid": grid_teu,
+        "Electric truck, solar hub": grid_teu * i["night_share"],
+        "Diesel train": rail_l_teu * i["co2_per_litre"],
+    }
+    vs = lambda k: per_teu[k] / per_teu["Diesel truck"] - 1
+    cards([
+        ("Diesel truck", f"{per_teu['Diesel truck']:.0f} kg CO₂", f"per container (TEU) · {road_l_teu:.0f} L diesel", None, "diesel"),
+        ("Diesel train", f"{per_teu['Diesel train']:.0f} kg CO₂", f"per TEU · {rail_l_teu:.1f} L diesel", f"{vs('Diesel train'):+.0%} vs diesel truck", "rail"),
+        ("Electric truck · solar hub", f"{per_teu['Electric truck, solar hub']:.0f} kg CO₂", "per TEU · night charging from grid", f"{vs('Electric truck, solar hub'):+.0%} vs diesel truck", "solar"),
+    ])
+    st.subheader("CO₂ per container on the Dhaka–Chattogram corridor")
+    truck_bars(per_teu, "kg CO₂ per TEU")
+
+    st.subheader("What if more port containers moved by rail?")
+    now = round(float(i["rail_share_now"]), 3)
+    options = sorted({now, 0.05, 0.10, 0.15, 0.20, 0.25, 0.30})
+    share = st.select_slider(
+        "Rail share of Chattogram port containers (government targets: 10%, then 30%)",
+        options=options, value=0.10 if 0.10 in options else options[-1],
+        format_func=lambda x: f"{x:.1%} (today)" if x == now else f"{x:.0%}",
+    )
+    port = i["port_teu_year"]
+    rail_teu = port * share
+    extra = port * max(share - now, 0)
+    trains_day = rail_teu / 365 / i["teu_per_train"]
+    cards([
+        ("Trucks off the highway", f"{extra / i['teu_per_truck'] / 365:,.0f} / day", f"{extra:,.0f} more TEU a year by rail", None, None),
+        ("CO₂ saved per year", f"{extra * (per_teu['Diesel truck'] - per_teu['Diesel train']) / 1000:,.0f} t", "vs. the same containers by diesel truck", None, "rail"),
+        ("Diesel saved per year", f"{extra * (road_l_teu - rail_l_teu) / 1e6:,.1f} M L", f"≈ Tk {extra * (road_l_teu - rail_l_teu) * i['diesel_price_tk'] / 1e7:,.0f} crore at today's price", None, None),
+        ("Container trains needed", f"{trains_day:,.1f} / day", f"≈ {i['trains_now']:.0f} run today · {trains_day / max(i['trains_now'], 1):.1f}×", None, None),
+    ])
+
+    st.subheader("Can the rail depots in Dhaka handle it?")
+    kam, dhi = i["kamalapur_cap"], i["dhirasram_cap"]
+    if rail_teu <= kam:
+        verdict = "Kamalapur ICD can handle this on its own."
+    elif rail_teu <= kam + dhi:
+        verdict = "Too much for Kamalapur ICD alone: this needs the planned Dhirasram ICD."
+    else:
+        verdict = "Beyond Kamalapur and Dhirasram together: more depot capacity would be needed."
+    table(pd.DataFrame({
+        "Rail container depot capacity": ["Needed at this rail share", "Kamalapur ICD (today)", "Kamalapur + planned Dhirasram ICD"],
+        "TEU per year": [rail_teu, kam, kam + dhi],
+    }))
+    st.markdown(f"**{verdict}**")
+    st.caption(
+        "Assumes each extra rail container replaces one full road trip on the corridor. "
+        "Short truck trips to and from the rail depots are not counted, so the real saving is slightly lower."
+    )
 
