@@ -1,5 +1,5 @@
 [client]
-toolbarMode = "minimal"
+toolbarMode = "viewer"
 
 # Light mode: dark green accents, white cards
 [theme.light]
