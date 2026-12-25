@@ -1,6 +1,7 @@
 import altair as alt
 import pandas as pd
 import numpy as np
+import re
 import requests
 import streamlit as st
 from sklearn.ensemble import RandomForestRegressor
@@ -8,7 +9,7 @@ from sklearn.linear_model import LinearRegression
 from sklearn.metrics import mean_absolute_error, r2_score
 import streamlit.components.v1 as components
 
-st.set_page_config(page_title="Cleaner trucks for garment exports", layout="wide")
+st.set_page_config(page_title="Green Route", page_icon="🚚", layout="wide")
 
 # ---------- Data ----------
 # Inputs from the spreadsheet. Scenario settings (night share, trucks per day)
@@ -124,91 +125,155 @@ def train_forecast(weather):
     return scores, result, importance
 
 
-# ---------- Look (matches the wireframes, follows light / dark mode) ----------
-# st.context.theme reads the theme the viewer picked (Light, Dark or system).
-# Every colour below is a CSS variable, so nothing in the layout is hard-coded.
+
+# ---------- Look ----------
+# Light mode follows the EcoTrack-style reference: off-white sidebar with page navigation,
+# white rounded cards, one pale-mint highlight card per page, black text.
+# Dark mode keeps its earlier colours for now (to be redesigned later).
 IS_DARK = getattr(st.context.theme, "type", None) == "dark"
 P = (
-    {  # dark mode: light green everywhere, light-green cards with black text
-        "green": "#4ade80", "green-strong": "#86efac", "on-green": "#052e16",
-        "card": "#dcfce7", "card-border": "#86efac", "card-text": "#0a0a0a", "card-sub": "#14532d",
-        "hl": "#86efac", "hl-border": "#4ade80", "hl-label": "#052e16", "note": "#14532d",
-        "side-label": "#052e16", "side-kicker": "#14532d", "grey": "#d4d4d8", "on-grey": "#0a0a0a",
-        "step": "#86efac", "diesel": "#93c5fd", "grid": "#f9a8d4", "solar": "#fde047", "on-solar": "#0a0a0a",
+    {  # dark mode (unchanged for now)
+        "page": "#18181b", "text": "#dcfce7", "muted": "#a7b5ab",
+        "card": "#dcfce7", "card-border": "#bbf7d0", "card-text": "#0a0a0a", "card-sub": "#14532d",
+        "hl": "#dcfce7", "hl-border": "#4ade80", "ring": "rgba(21, 128, 61, .14)", "note": "#15803d",
+        "side": "#000000", "side-text": "#ffffff", "side-muted": "#cbd5cf", "side-line": "#dcfce7",
+        "nav-active": "#dcfce7", "nav-active-text": "#0a0a0a",
+        "field": "#dcfce7", "field-text": "#0a0a0a", "field-border": "#bbf7d0",
+        "promo": "#1f4a3b", "promo-text": "#ffffff", "promo-icon": "#dcfce7",
+        "bar": "#86efac", "bar-hl": "#dcfce7", "bar-hl-stroke": "#4ade80",
+        "green": "#4ade80", "grey": "#d4d4d8", "on-grey": "#0a0a0a", "dot-ring": "rgba(5, 46, 22, .55)",
+        "diesel": "#93c5fd", "grid": "#f9a8d4", "solar": "#fde047", "on-solar": "#0a0a0a",
     }
     if IS_DARK else
-    {  # light mode: dark green, white cards with dark text
-        "green": "#15803d", "green-strong": "#15803d", "on-green": "#ffffff",
-        "card": "#ffffff", "card-border": "#e4e4e7", "card-text": "#18181b", "card-sub": "#52525b",
-        "hl": "#f0fdf4", "hl-border": "#15803d", "hl-label": "#14532d", "note": "#15803d",
-        "side-label": "#ffffff", "side-kicker": "#dcfce7", "grey": "#a1a1aa", "on-grey": "#18181b",
-        "step": "#15803d", "diesel": "#1d4ed8", "grid": "#be185d", "solar": "#ca8a04", "on-solar": "#0a0a0a",
+    {  # light mode: off-white page, white cards, pale mint highlights, black text
+        "page": "#f3f4ef", "text": "#111111", "muted": "#5d645e",
+        "card": "#ffffff", "card-border": "#e2e5dc", "card-text": "#111111", "card-sub": "#4f5650",
+        "hl": "#dcfce7", "hl-border": "#bbf7d0", "ring": "rgba(21, 128, 61, .10)", "note": "#15803d",
+        "side": "#f8f9f4", "side-text": "#111111", "side-muted": "#5d645e", "side-line": "#e2e5dc",
+        "nav-active": "#dcfce7", "nav-active-text": "#111111",
+        "field": "#ffffff", "field-text": "#111111", "field-border": "#d9ddd2",
+        "promo": "#1f4a3b", "promo-text": "#ffffff", "promo-icon": "#dcfce7",
+        "bar": "#2f6656", "bar-hl": "#dcfce7", "bar-hl-stroke": "#2f6656",
+        "green": "#15803d", "grey": "#a1a1aa", "on-grey": "#111111", "dot-ring": "rgba(17, 17, 17, .25)",
+        "diesel": "#1d4ed8", "grid": "#be185d", "solar": "#ca8a04", "on-solar": "#111111",
     }
 )
-GREEN = P["green"]
 SERIES = {"Diesel truck": P["diesel"], "Electric truck (grid)": P["grid"], "Electric truck (solar hub)": P["solar"]}
 VARS = ":root{" + "".join(f"--{k}:{v};" for k, v in P.items()) + "}"
 
 CSS = """
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
-html, body, [class*="css"], .stApp { font-family: Inter, system-ui, sans-serif; }
-[data-testid="stSidebar"] h1, [data-testid="stSidebar"] h2, [data-testid="stSidebar"] h3,
+@import url('https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700&display=swap');
+html, body, [class*="css"], .stApp, .stApp * { font-family: 'DM Sans', system-ui, sans-serif; }
+.stApp [data-testid="stIconMaterial"], .stApp [class*="material-symbols"] { font-family: 'Material Symbols Rounded' !important; }
+.block-container { padding-top: 2.2rem; max-width: 1180px; }
+
+/* ----- sidebar ----- */
+[data-testid="stSidebar"] { background: var(--side); border-right: 1px solid var(--side-line); }
 [data-testid="stSidebar"] label, [data-testid="stSidebar"] label p,
-[data-testid="stSidebar"] [data-testid="stMarkdownContainer"] p,
-[data-testid="stSidebar"] [data-testid="stCaptionContainer"] p { color: var(--side-label) !important; }
-[data-testid="stSidebar"] .side-kicker { color: var(--side-kicker) !important; font-size: 12px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; }
-h1 { font-size: 30px !important; font-weight: 700 !important; letter-spacing: -0.01em; padding-bottom: 4px !important; }
-h3 { font-size: 17px !important; font-weight: 600 !important; padding-top: 12px !important; }
-.block-container { padding-top: 2.5rem; }
+[data-testid="stSidebar"] h1, [data-testid="stSidebar"] h2, [data-testid="stSidebar"] h3,
+[data-testid="stSidebar"] [data-testid="stMarkdownContainer"] p { color: var(--side-text) !important; }
+[data-testid="stSidebar"] [data-testid="stCaptionContainer"] p { color: var(--side-muted) !important; }
+.brand { display: flex; align-items: center; gap: 12px; margin: -8px 0 22px; }
+.brand .logo { width: 44px; height: 44px; border-radius: 50%; background: #1f4a3b; display: flex; align-items: center; justify-content: center; flex: none; }
+.brand .name { font-size: 21px; font-weight: 700; color: var(--side-text); letter-spacing: -0.01em; line-height: 1.1; }
+.side-kicker { font-size: 11px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--side-muted) !important; margin: 18px 0 2px; }
 
-.cards { display: flex; flex-wrap: wrap; gap: 16px; margin: 4px 0 8px; }
-.card { flex: 1 1 150px; min-width: 0; display: flex; flex-direction: column; gap: 6px;
-        background: var(--card); border: 1px solid var(--card-border); border-radius: 10px; padding: 18px; }
-.card .lab { font-size: 13px; font-weight: 600; color: var(--card-sub); }
-.card .big { font-size: clamp(20px, 2vw, 28px); font-weight: 700; color: var(--card-text); line-height: 1.2; overflow-wrap: anywhere; }
-.card .sub { font-size: 13px; color: var(--card-sub); }
-.card .note { font-size: 12px; font-weight: 600; color: var(--note); }
-.card.hl { background: var(--hl); border: 2px solid var(--hl-border); padding: 17px; }
-.card.hl .lab { color: var(--hl-label); }
-.card .lab { display: flex; align-items: center; gap: 8px; }
-.dot { width: 10px; height: 10px; border-radius: 50%; flex: none; }
+/* page navigation: a radio group drawn as a list of pills */
+.st-key-nav, .st-key-nav [data-testid="stRadio"], .st-key-nav [role="radiogroup"] { width: 100% !important; }
+.st-key-nav [role="radiogroup"] { gap: 2px; }
+.st-key-nav [role="radiogroup"] > div { width: 100%; }
+.st-key-nav label[data-testid="stRadioOption"], .st-key-nav label[data-baseweb="radio"] {
+  width: 100%; margin: 0; padding: 10px 14px; border-radius: 12px; cursor: pointer; transition: background .15s; }
+.st-key-nav label[data-testid="stRadioOption"] > div > div:first-child:not([data-testid]),
+.st-key-nav label[data-baseweb="radio"] > div:first-child { display: none; }
+.st-key-nav label p { font-size: 15.5px !important; font-weight: 600; color: var(--side-muted) !important; display: flex; align-items: center; gap: 14px; }
+.st-key-nav label p [role="img"] { font-size: 21px !important; font-weight: 300 !important; }
+.st-key-nav label:hover { background: rgba(0, 0, 0, .04); }
+.st-key-nav label[data-selected="true"], .st-key-nav label:has(input:checked) { background: var(--nav-active); }
+.st-key-nav label[data-selected="true"] p, .st-key-nav label:has(input:checked) p { color: var(--nav-active-text) !important; }
 
-.strip { display: flex; flex-wrap: wrap; gap: 8px 24px; margin-bottom: 8px;
-         background: var(--card); border: 1px solid var(--card-border); border-radius: 10px;
-         padding: 14px 18px; font-size: 14px; color: var(--card-text); }
+/* sidebar settings fields */
+[data-testid="stSidebar"] [data-baseweb="select"] > div, [data-testid="stSidebar"] [data-baseweb="input"],
+[data-testid="stSidebar"] [data-testid="stNumberInputContainer"] {
+  background: var(--field) !important; border-color: var(--field-border) !important; border-radius: 10px !important; }
+[data-testid="stSidebar"] [data-baseweb="select"] *, [data-testid="stSidebar"] input,
+[data-testid="stSidebar"] [data-testid="stNumberInputContainer"] button { color: var(--field-text) !important; background-color: transparent; }
 
-.tbl-wrap { overflow-x: auto; margin: 4px 0 8px; }
-.tbl { width: 100%; min-width: 560px; border-collapse: separate; border-spacing: 0; font-size: 14px;
-       background: var(--card); color: var(--card-text); border: 1px solid var(--card-border); border-radius: 10px; overflow: hidden; }
-.tbl th, .tbl td { padding: 10px 12px; border-bottom: 1px solid var(--card-border); text-align: left; }
-.tbl th { font-size: 13px; font-weight: 600; color: var(--card-sub); }
+.promo { background: var(--promo); color: var(--promo-text); border-radius: 18px; padding: 18px; margin-top: 26px; font-size: 13.5px; line-height: 1.5; }
+.promo .ic { width: 40px; height: 40px; border-radius: 50%; background: var(--promo-icon); display: flex; align-items: center; justify-content: center; margin-bottom: 12px; }
+.promo b { display: block; font-size: 15px; margin-bottom: 4px; color: var(--promo-text); }
+
+/* ----- page header ----- */
+.page-title { font-size: 46px; font-weight: 700; letter-spacing: -0.025em; line-height: 1.08; color: var(--text); margin: 0 0 8px; }
+.page-sub { font-size: 15.5px; color: var(--muted); line-height: 1.55; max-width: 720px; margin: 0 0 6px; }
+.st-key-factory_pick [data-testid="stButtonGroup"] { background: var(--card-border); padding: 4px; border-radius: 999px; display: inline-flex; float: right; }
+.st-key-factory_pick button { border: 0 !important; border-radius: 999px !important; background: transparent !important; padding: 6px 16px !important; }
+.st-key-factory_pick button p { font-weight: 600; color: var(--muted); }
+.st-key-factory_pick button[kind$="Active"], .st-key-factory_pick button[aria-checked="true"] { background: var(--card) !important; box-shadow: 0 1px 3px rgba(0,0,0,.10); }
+.st-key-factory_pick button[kind$="Active"] p, .st-key-factory_pick button[aria-checked="true"] p { color: var(--text); }
+
+/* ----- cards ----- */
+@keyframes tilt  { 0% { transform: rotate(0); } 20% { transform: rotate(-3deg); } 45% { transform: rotate(3deg); } 70% { transform: rotate(-1.5deg); } 100% { transform: rotate(0); } }
+@keyframes tilt2 { 0% { transform: rotate(0); } 20% { transform: rotate(-3deg); } 45% { transform: rotate(3deg); } 70% { transform: rotate(-1.5deg); } 100% { transform: rotate(0); } }
+.cards { display: flex; flex-wrap: wrap; gap: 18px; margin: 10px 0 14px; }
+.card { flex: 1 1 170px; min-width: 0; position: relative; overflow: hidden; display: flex; flex-direction: column; gap: 10px;
+        background: var(--card); border: 1px solid var(--card-border); border-radius: 22px; padding: 26px 28px;
+        cursor: pointer; outline: none; transform-origin: 50% 60%; }
+.card:active { animation: tilt2 .6s ease-in-out; }
+.card:focus:not(:active) { animation: tilt .6s ease-in-out; }
+.card:focus-visible { box-shadow: 0 0 0 3px var(--green); }
+@media (prefers-reduced-motion: reduce) { .card:focus, .card:active { animation: none; } }
+.card.hl { background: var(--hl); border-color: var(--hl-border); }
+.card > * { position: relative; z-index: 1; }
+.card.hl::after { content: ""; position: absolute; top: -62px; right: -62px; width: 130px; height: 130px; border-radius: 50%;
+                  border: 22px solid var(--ring); pointer-events: none; }
+.card .lab { display: flex; align-items: center; gap: 8px; font-size: 12.5px; font-weight: 700; letter-spacing: .12em;
+             text-transform: uppercase; color: var(--card-sub); }
+.card .val { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; color: var(--card-text); }
+.card .num { font-size: clamp(30px, 3.2vw, 46px); font-weight: 600; letter-spacing: -0.03em; line-height: 1; }
+.card .unit { font-size: 15px; font-weight: 600; color: var(--card-sub); }
+.card .sub { font-size: 14px; font-weight: 500; color: var(--card-sub); }
+.card .note { font-size: 13.5px; font-weight: 600; color: var(--note); }
+.dot { width: 10px; height: 10px; border-radius: 50%; flex: none; box-shadow: 0 0 0 1.5px var(--dot-ring); }
+
+/* ----- panels: sections that hold a chart or table ----- */
+.st-key-panel_a, .st-key-panel_b, .st-key-panel_c, .st-key-panel_d, .st-key-panel_e, .st-key-panel_f {
+  background: var(--card); border: 1px solid var(--card-border); border-radius: 22px; padding: 26px 30px 18px; margin: 4px 0 14px; }
+.panel-title { font-size: 19px; font-weight: 700; color: var(--card-text); margin: 0; }
+.panel-sub { font-size: 14px; color: var(--card-sub); margin: 2px 0 4px; }
+
+.strip { display: flex; flex-wrap: wrap; gap: 8px 26px; margin: 8px 0 4px; font-size: 14.5px; color: var(--muted); }
+.strip b { color: var(--text); }
+.take { background: var(--hl); border: 1px solid var(--hl-border); border-radius: 18px;
+        padding: 16px 22px; margin: 8px 0 14px; color: var(--card-text); font-size: 14.5px; line-height: 1.55; }
+
+.tbl-wrap { overflow-x: auto; margin: 6px 0 4px; }
+.tbl { width: 100%; min-width: 560px; border-collapse: separate; border-spacing: 0; font-size: 14.5px; color: var(--card-text); }
+.tbl th, .tbl td { padding: 11px 10px; border: 0 !important; border-bottom: 1px solid var(--card-border) !important; text-align: left; }
+.tbl tbody tr:last-child td { border-bottom: 0 !important; }
+.tbl th { font-size: 12px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--card-sub); }
 .tbl td.num, .tbl th.num { text-align: right; font-variant-numeric: tabular-nums; }
 .tbl tbody tr:last-child td { border-bottom: 0; }
-.st-key-inputs_card{ background: var(--card); border: 1px solid var(--card-border); border-radius: 10px; padding: 6px 16px 10px; gap: 0; }
-.st-key-inputs_card [data-testid="stHorizontalBlock"]{ border-bottom: 1px solid var(--card-border); padding: 6px 0; }
-.st-key-inputs_card [data-testid="stHorizontalBlock"]:last-child{ border-bottom: 0; }
-.st-key-inputs_card p{ color: var(--card-text) !important; margin: 0; font-size: 14px; }
-.st-key-inputs_card .hdr{ color: var(--card-sub); font-size: 13px; font-weight: 600; }
-.st-key-inputs_card [data-baseweb="input"], .st-key-inputs_card [data-baseweb="input"] > div,
-.st-key-inputs_card input, .st-key-inputs_card [data-testid="stNumberInputContainer"],
-.st-key-inputs_card [data-testid="stNumberInputContainer"] button{ background: #ffffff !important; color: #0a0a0a !important; }
-.st-key-inputs_card [data-testid="stNumberInputContainer"] button svg{ fill: #0a0a0a; color: #0a0a0a; }
-.intro { background: var(--card); border: 1px solid var(--card-border); border-radius: 10px;
-         padding: 14px 18px; margin: 4px 0 12px; color: var(--card-sub); font-size: 14px; line-height: 1.55; }
-.intro b { color: var(--card-text); display: block; font-size: 15px; margin-bottom: 2px; }
-.take { background: var(--hl); border: 1px solid var(--hl-border); border-radius: 10px;
-        padding: 12px 18px; margin: 10px 0 4px; color: var(--card-text); font-size: 14px; line-height: 1.55; }
-.step { font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--step); margin: 20px 0 -4px; }
-.costbar { display: flex; height: 36px; margin-bottom: 8px; border-radius: 6px; overflow: hidden; font-size: 13px; font-weight: 600; }
-.costbar .seg { display: flex; align-items: center; min-width: 0; padding: 0 12px; white-space: nowrap; overflow: hidden; }
+
+.costbar { display: flex; height: 40px; margin: 10px 0 8px; border-radius: 10px; overflow: hidden; font-size: 13.5px; font-weight: 600; }
+.costbar .seg { display: flex; align-items: center; min-width: 0; padding: 0 14px; white-space: nowrap; overflow: hidden; }
 .costbar .solar { background: var(--solar); color: var(--on-solar); }
 .costbar .battery { background: var(--grey); color: var(--on-grey); }
-"""
-st.markdown(f"<style>{VARS}{CSS}.st-key-theme_sync{{display:none}}</style>", unsafe_allow_html=True)
 
-# Switching Light/Dark in the app menu doesn't rerun the app, so st.context.theme would
-# keep the old value. This watcher checks the page background and, when the theme no longer
-# matches the colours drawn, presses the hidden "Sync theme" button to rerun once.
+/* inputs page */
+.st-key-inputs_card [data-testid="stHorizontalBlock"] { border-bottom: 1px solid var(--card-border); padding: 6px 0; }
+.st-key-inputs_card [data-testid="stHorizontalBlock"]:last-child { border-bottom: 0; }
+.st-key-inputs_card p { color: var(--card-text) !important; margin: 0; font-size: 14.5px; }
+.st-key-inputs_card .hdr { color: var(--card-sub); font-size: 12px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; }
+.st-key-inputs_card [data-baseweb="input"], .st-key-inputs_card [data-testid="stNumberInputContainer"] { background: #ffffff !important; border-radius: 10px !important; }
+.st-key-inputs_card input, .st-key-inputs_card [data-testid="stNumberInputContainer"] button { color: #111111 !important; background: #ffffff !important; }
+.st-key-theme_sync { display: none; }
+"""
+st.markdown(f"<style>{VARS}{CSS}</style>", unsafe_allow_html=True)
+
+# Switching Light/Dark in the app menu doesn't rerun the app, so st.context.theme would keep
+# the old value. This watcher checks the page background and, when it no longer matches the
+# colours drawn, presses the hidden "Sync theme" button to rerun once.
 THEME_WATCHER = (
     f"""<script>
     const doc = window.parent.document;
@@ -237,91 +302,312 @@ else:                              # older Streamlit
     components.html(THEME_WATCHER, height=0)
 
 
-def cards(items):
-    """items: list of (label, big, sub, note, colour-key or None).
-    All cards share one look; a truck card gets a dot in its chart colour."""
+# ---------- Building blocks ----------
+def split_value(text):
+    """'311 kg CO₂' -> ('311', 'kg CO₂'), so the number is big and the unit small."""
+    m = re.match(r"^([$]?[-+]?[\d.,]+)\s+(.+)$", text)
+    return (m.group(1), m.group(2)) if m else (text, "")
+
+
+def cards(items, highlight=None):
+    """items: (label, value, sub, note, dot colour or None). Every card is pale mint."""
     html = ""
-    for label, big, sub, note, colour in items:
+    for k, (label, value, sub, note, colour) in enumerate(items):
+        num, unit = split_value(value)
         dot = f'<span class="dot" style="background: var(--{colour})"></span>' if colour else ""
+        u = f'<span class="unit">{unit}</span>' if unit else ""
         n = f'<div class="note">{note}</div>' if note else ""
-        html += f'<div class="card"><div class="lab">{dot}{label}</div><div class="big">{big}</div><div class="sub">{sub}</div>{n}</div>'
+        s = f'<div class="sub">{sub}</div>' if sub else ""
+        html += (f'<div class="card hl" tabindex="0"><div class="lab">{dot}{label}</div>'
+                 f'<div class="val"><span class="num">{num}</span>{u}</div>{s}{n}</div>')
     st.markdown(f'<div class="cards">{html}</div>', unsafe_allow_html=True)
 
 
 def table(df, decimals=None):
-    """Theme-coloured HTML table: white in light mode, light green in dark mode."""
     decimals = decimals or {}
     nums = [c for c in df.columns if pd.api.types.is_numeric_dtype(df[c])]
     head = "".join(f'<th class="{"num" if c in nums else ""}">{c}</th>' for c in df.columns)
     body = ""
     for _, row in df.iterrows():
-        cells = ""
-        for c in df.columns:
-            v = row[c]
-            if c in nums:
-                cells += f'<td class="num">{v:,.{decimals.get(c, 0)}f}</td>'
-            else:
-                cells += f"<td>{v}</td>"
+        cells = "".join(
+            f'<td class="num">{row[c]:,.{decimals.get(c, 0)}f}</td>' if c in nums else f"<td>{row[c]}</td>"
+            for c in df.columns
+        )
         body += f"<tr>{cells}</tr>"
-    st.markdown(f'<div class="tbl-wrap"><table class="tbl"><thead><tr>{head}</tr></thead><tbody>{body}</tbody></table></div>', unsafe_allow_html=True)
+    st.markdown(f'<div class="tbl-wrap"><table class="tbl"><thead><tr>{head}</tr></thead><tbody>{body}</tbody></table></div>',
+                unsafe_allow_html=True)
 
 
-def truck_bars(values, label="kg CO₂ per trip"):
-    """One bar per mode: blue diesel truck, pink grid, yellow solar hub, teal train."""
-    df = pd.DataFrame({"Mode": list(values.keys()), label: list(values.values())})
-    chart = alt.Chart(df).mark_bar(cornerRadiusEnd=4).encode(
-        y=alt.Y("Mode:N", sort=list(values.keys()), title=None, axis=alt.Axis(labelLimit=220)),
-        x=alt.X(f"{label}:Q"),
-        color=alt.Color("Mode:N", scale=alt.Scale(domain=list(SERIES), range=list(SERIES.values())), legend=None),
-        tooltip=["Mode", alt.Tooltip(f"{label}:Q", format=",.0f")],
-    ).properties(height=46 * len(values) + 40)
-    st.altair_chart(chart, width="stretch")
-
-
-def intro(question, how):
-    """Box at the top of a tab: the question it answers and how to read it."""
-    st.markdown(f'<div class="intro"><b>{question}</b>{how}</div>', unsafe_allow_html=True)
+def panel_head(title, sub=""):
+    s = f'<div class="panel-sub">{sub}</div>' if sub else ""
+    st.markdown(f'<div class="panel-title">{title}</div>{s}', unsafe_allow_html=True)
 
 
 def takeaway(text):
     st.markdown(f'<div class="take"><b>Takeaway:</b> {text}</div>', unsafe_allow_html=True)
 
 
-def step(text):
-    st.markdown(f'<div class="step">{text}</div>', unsafe_allow_html=True)
+def chart_style(chart):
+    return chart.configure(background="transparent").configure_view(strokeWidth=0).configure_axis(
+        grid=True, gridColor=P["card-border"], gridDash=[3, 3], domain=False, ticks=False,
+        labelColor=P["card-sub"], titleColor=P["card-sub"], labelFontSize=12, labelFont="DM Sans", titleFont="DM Sans",
+    )
 
 
-# ---------- Header and sidebar ----------
-st.title("Cleaner trucks for garment exports")
-st.caption(
-    "Garment containers travel from factories to Chattogram port by diesel truck. "
-    "How much CO₂ would electric trucks save, how big a solar charging hub would they need, "
-    "and can machine learning help plan the charging?"
-)
+def truck_bars(values, label="kg CO₂ per trip"):
+    """One bar per truck type: blue diesel, pink grid, yellow solar hub."""
+    df = pd.DataFrame({"Mode": list(values.keys()), label: list(values.values())})
+    chart = alt.Chart(df).mark_bar(cornerRadiusEnd=6, height=30).encode(
+        y=alt.Y("Mode:N", sort=list(values.keys()), title=None, axis=alt.Axis(labelLimit=220, grid=False)),
+        x=alt.X(f"{label}:Q"),
+        color=alt.Color("Mode:N", scale=alt.Scale(domain=list(SERIES), range=list(SERIES.values())), legend=None),
+        tooltip=["Mode", alt.Tooltip(f"{label}:Q", format=",.0f")],
+    ).properties(height=46 * len(values) + 40)
+    st.altair_chart(chart_style(chart), width="stretch")
+
+
+def page_header(title, sub):
+    left, right = st.columns([3, 1.35], vertical_alignment="top")
+    left.markdown(f'<div class="page-title">{title}</div><div class="page-sub">{sub}</div>', unsafe_allow_html=True)
+    return right
+
+
+LEAF = ('<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#dcfce7" stroke-width="2" '
+        'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z"/>'
+        '<path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12"/></svg>')
+TRUCK = ('<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#dcfce7" stroke-width="2" '
+         'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2"/>'
+         '<path d="M15 18H9"/><path d="M19 18h2a1 1 0 0 0 1-1v-3.65a1 1 0 0 0-.22-.62l-3.48-4.35A1 1 0 0 0 17.52 8H14"/>'
+         '<circle cx="17" cy="18" r="2"/><circle cx="7" cy="18" r="2"/></svg>')
+BOLT = ('<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#1f4a3b" stroke-width="2.2" '
+        'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/></svg>')
+
+# ---------- Sidebar: brand, page navigation, settings ----------
+PAGES = {
+    "trucks": ":material/local_shipping: Compare trucks",
+    "fleet": ":material/swap_horiz: Switch the fleet",
+    "hub": ":material/solar_power: Solar charging hub",
+    "forecast": ":material/insights: Charging forecast",
+    "inputs": ":material/menu_book: Inputs & sources",
+}
+SHORT = {"Karnaphuli EPZ": "Karnaphuli", "Brandix, Cumilla EPZ": "Cumilla", "Sharaf Apparels, Savar": "Savar"}
 
 with st.sidebar:
+    st.markdown(f'<div class="brand"><div class="logo">{TRUCK}</div><div class="name">Green<br>Route</div></div>',
+                unsafe_allow_html=True)
+    page = st.radio("Page", list(PAGES), format_func=PAGES.get, key="nav", label_visibility="collapsed")
     st.markdown('<div class="side-kicker">Settings</div>', unsafe_allow_html=True)
-    st.header("Route settings")
-    factory = st.selectbox("Factory", FACTORIES["Factory"], index=2)
-    st.selectbox("Destination", ["Chattogram port"])
     trucks_per_day = st.number_input("Trucks per day", min_value=1, max_value=5000, value=100, step=10)
     night_label = st.selectbox("Share of charging at night", ["0% (all midday)", "20%", "50%", "100%"], index=2)
     night_share = int(night_label.split("%")[0]) / 100
-    st.caption("These settings apply to every tab. All other values are on the Inputs tab.")
+    st.markdown(f'<div class="promo"><div class="ic">{BOLT}</div><b>Garment exports, cleaner</b>'
+                'Every number comes from a cited source or a labelled assumption. See Inputs & sources.</div>',
+                unsafe_allow_html=True)
     st.button("Sync theme", key="theme_sync")  # hidden; pressed by the theme watcher
 
-tab1, tab2, tab3, tab4, tab5 = st.tabs(
-    ["1 · Compare trucks", "2 · Switch the fleet", "3 · Solar charging hub", "4 · Charging forecast (ML)", "Inputs & sources"]
-)
+# Inputs live in session state, so edits survive switching pages
+values = {}
+for row in DEFAULTS.itertuples():
+    values[row.key] = st.session_state.get(f"v_{row.key}", float(row.Value))
 
-# Inputs tab first, so its edited values feed every other tab
-with tab5:
-    intro("Where every number comes from",
-          "Each value is quoted from a source, or marked as an assumption. Edit any value and every tab updates.")
+
+def factory_picker(slot):
+    """Pill switch (like 'This week / This month') to choose the factory; shared by every page."""
+    with slot:
+        choice = st.segmented_control(
+            "Factory", [SHORT[f] for f in FACTORIES["Factory"]], key="factory_pick",
+            default=st.session_state.get("factory_short", "Savar"), label_visibility="collapsed",
+        )
+    st.session_state["factory_short"] = choice or st.session_state.get("factory_short", "Savar")
+    return {v: k for k, v in SHORT.items()}[st.session_state["factory_short"]]
+
+
+i = dict(values)
+i["night_share"] = night_share
+i["trucks_per_day"] = trucks_per_day
+D, G, S = "Diesel truck", "Electric truck (grid)", "Electric truck (solar hub)"
+
+
+def route(factory):
+    km = int(FACTORIES.loc[FACTORIES["Factory"] == factory, "Distance (km)"].iloc[0])
+    return km, co2_per_trip(km, i), km * i["kwh_per_km"] / i["charge_eff"]
+
+
+def route_strip(factory, km):
+    st.markdown(f'<div class="strip"><span><b>{factory}</b> → Chattogram port</span><span>≈ {km} km</span>'
+                '<span>1 container (40 ft) per truck</span></div>', unsafe_allow_html=True)
+
+
+# ---------- Page: Compare trucks ----------
+if page == "trucks":
+    slot = page_header("Compare trucks", "How much CO₂ does one container trip to Chattogram port cause, by diesel truck, "
+                       "by electric truck on the grid, and by electric truck charged at a solar hub?")
+    factory = factory_picker(slot)
+    km, trip, kwh_per_trip = route(factory)
+    route_strip(factory, km)
+    g, sh = trip[G] / trip[D] - 1, trip[S] / trip[D] - 1
+    cards([
+        (D, f"{trip[D]:.0f} kg CO₂", f"per trip · {km * i['diesel_l_per_km']:.0f} L diesel", "today's default", "diesel"),
+        (G, f"{trip[G]:.0f} kg CO₂", f"per trip · {kwh_per_trip:.0f} kWh", f"{g:+.0%} vs diesel", "grid"),
+        (S, f"{trip[S]:.0f} kg CO₂", f"per trip · {night_share:.0%} charged from grid at night", f"{sh:+.0%} vs diesel", "solar"),
+    ], highlight=2)
+    with st.container(key="panel_a"):
+        panel_head("CO₂ per trip", f"{factory} → Chattogram port")
+        truck_bars(trip)
+    with st.container(key="panel_b"):
+        panel_head("All three factories", "kg CO₂ per container trip")
+        rows = [{"Factory": r["Factory"], "Distance (km)": r["Distance (km)"], **co2_per_trip(r["Distance (km)"], i)}
+                for r in FACTORIES.to_dict("records")]
+        table(pd.DataFrame(rows).rename(columns={D: "Diesel", G: "Electric, grid", S: "Electric, solar hub"}))
+    takeaway(f"An electric truck on today's grid cuts CO₂ by about {-g:.0%}, because Bangladesh's power is mostly gas "
+             f"and coal. Charging from solar takes the cut to about {-sh:.0%}. The long trips from Savar and Cumilla "
+             "are where cleaner trucks save the most.")
+
+# ---------- Page: Switch the fleet ----------
+elif page == "fleet":
+    slot = page_header("Switch the fleet", f"What if part of the {trucks_per_day} daily trucks on this route went electric? "
+                       "Savings are per year, against the same trips by diesel truck.")
+    factory = factory_picker(slot)
+    km, trip, kwh_per_trip = route(factory)
+    route_strip(factory, km)
+    a, b = st.columns([2, 1])
+    share = a.slider("Share of trucks switched to electric (%)", 0, 100, 20, step=5) / 100
+    source = b.radio("Electric trucks charge from", ["Grid", "Solar hub"], index=1, horizontal=True)
+    option = G if source == "Grid" else S
+    switched = trucks_per_day * share
+    litres_saved = switched * 365 * km * i["diesel_l_per_km"]
+    cards([
+        ("CO₂ avoided per year", f"{switched * 365 * (trip[D] - trip[option]) / 1000:,.0f} t",
+         f"{switched:.0f} electric trucks a day", f"charged from {source.lower()}", "grid" if source == "Grid" else "solar"),
+        ("Diesel saved per year", f"{litres_saved:,.0f} L", "fewer litres burned", None, None),
+        ("Fuel cost saved", f"{litres_saved * i['diesel_price_tk'] / 1e7:,.1f} crore Tk", f"diesel at Tk {i['diesel_price_tk']:.0f} per L", None, None),
+    ], highlight=0)
+    with st.container(key="panel_c"):
+        panel_head("CO₂ avoided as more trucks switch", "Tonnes per year")
+        shares = list(range(0, 101, 5))
+        curve = pd.DataFrame({
+            "% of trucks switched": shares * 2,
+            "Charging": ["Charged from grid"] * len(shares) + ["Charged at solar hub"] * len(shares),
+            "t CO₂ per year": [trucks_per_day * s / 100 * 365 * (trip[D] - trip[G]) / 1000 for s in shares]
+                              + [trucks_per_day * s / 100 * 365 * (trip[D] - trip[S]) / 1000 for s in shares],
+        })
+        line = alt.Chart(curve).mark_line(strokeWidth=3).encode(
+            x="% of trucks switched:Q", y="t CO₂ per year:Q",
+            color=alt.Color("Charging:N", scale=alt.Scale(domain=["Charged from grid", "Charged at solar hub"],
+                                                          range=[P["grid"], P["solar"]]),
+                            legend=alt.Legend(orient="top", title=None)),
+        ).properties(height=300)
+        st.altair_chart(chart_style(line), width="stretch")
+    takeaway("Every truck switched saves the same diesel either way, but solar charging roughly doubles the CO₂ saved "
+             "compared with grid charging.")
+
+# ---------- Page: Solar charging hub ----------
+elif page == "hub":
+    slot = page_header("Solar charging hub", f"How big would a hub charging {trucks_per_day} trucks a day need to be, and what "
+                       f"would it cost? Trucks that charge at night ({night_share:.0%}) need batteries that store daytime solar.")
+    factory = factory_picker(slot)
+    km, trip, kwh_per_trip = route(factory)
+    route_strip(factory, km)
+    h = hub(km, i)
+    total = h["solar_cost"] + h["battery_cost"]
+    cards([
+        ("Solar panels needed", f"{h['solar_mw']:.1f} MW", f"at {i['solar_yield']:,.0f} kWh per kW per year", None, "solar"),
+        ("Battery for nights", f"{h['battery_mwh']:.1f} MWh", f"{night_share:.0%} of charging at night", None, None),
+        ("Build cost", f"${total:.1f} million", "solar + batteries", None, None),
+        ("CO₂ avoided per year", f"{trucks_per_day * 365 * (trip[D] - trip[S]) / 1000:,.0f} t", "vs. diesel trucks", None, None),
+    ], highlight=0)
+    with st.container(key="panel_d"):
+        panel_head("Where the build cost goes", f"Electricity needed: {h['kwh_day']:,.0f} kWh a day "
+                   f"({trucks_per_day} trucks × {kwh_per_trip:.0f} kWh)")
+        st.markdown(
+            f'<div class="costbar"><div class="seg solar" style="flex:{h["solar_cost"]:.3f} 1 0">Solar panels · ${h["solar_cost"]:.1f} M</div>'
+            f'<div class="seg battery" style="flex:{h["battery_cost"]:.3f} 1 0">Batteries · ${h["battery_cost"]:.1f} M</div></div>',
+            unsafe_allow_html=True,
+        )
+        panel_head("Hub size for each factory")
+        hub_rows = []
+        for r in FACTORIES.to_dict("records"):
+            hh, t = hub(r["Distance (km)"], i), co2_per_trip(r["Distance (km)"], i)
+            hub_rows.append({"Factory": r["Factory"], "Trip (km)": r["Distance (km)"], "Solar (MW)": hh["solar_mw"],
+                             "Battery (MWh)": hh["battery_mwh"], "Cost ($ M)": hh["solar_cost"] + hh["battery_cost"],
+                             "CO₂ avoided (t per year)": trucks_per_day * 365 * (t[D] - t[S]) / 1000})
+        table(pd.DataFrame(hub_rows), {"Solar (MW)": 1, "Battery (MWh)": 1, "Cost ($ M)": 1})
+    takeaway("Most of the cost is the panels. Charging more trucks at midday shrinks the battery, "
+             "and the hub only pays off on long routes.")
+
+# ---------- Page: Charging forecast (ML) ----------
+elif page == "forecast":
+    slot = page_header("Charging forecast", "Will the hub have enough sun tomorrow to charge the trucks? A random forest "
+                       "(scikit-learn) learns tomorrow's sunlight from today's weather, using 10 years of daily NASA POWER "
+                       "data for Cumilla EPZ. It learns from 2015–2022 and is tested on 2023–2024, which it never saw.")
+    factory = factory_picker(slot)
+    km, trip, kwh_per_trip = route(factory)
+    h = hub(km, i)
+    try:
+        weather = nasa_daily(23.45, 91.19)
+        scores, result, importance = train_forecast(weather)
+    except Exception as err:  # NASA unreachable or changed
+        st.error(f"Couldn't load NASA weather data right now ({type(err).__name__}). Try again in a minute.")
+        st.stop()
+
+    plan = result.copy()
+    plan["solar_kwh"] = plan["forecast"] * h["solar_mw"] * 1000 * i["pv_efficiency"]
+    plan["trucks_solar"] = np.minimum(np.floor(plan["solar_kwh"] / kwh_per_trip), trucks_per_day)
+    plan["grid_kwh"] = (h["kwh_day"] - plan["solar_kwh"]).clip(lower=0)
+
+    day = st.columns([1, 2])[0].date_input("Day to plan for (2023–2024 test period)", value=plan.index[-1].date(),
+                        min_value=plan.index[0].date(), max_value=plan.index[-1].date())
+    row = plan.loc[pd.Timestamp(day)] if pd.Timestamp(day) in plan.index else plan.iloc[-1]
+    cards([
+        ("Trucks charged by solar", f"{row['trucks_solar']:.0f} of {trucks_per_day}", f"{kwh_per_trip:.0f} kWh per truck", "day-ahead plan", None),
+        ("Forecast sunlight", f"{row['forecast']:.1f} kWh/m²", f"actual: {row['actual']:.1f}", None, "solar"),
+        ("Hub solar output", f"{row['solar_kwh']:,.0f} kWh", f"need {h['kwh_day']:,.0f} kWh", None, None),
+        ("Grid backup needed", f"{row['grid_kwh']:,.0f} kWh", "book the day before", None, "grid"),
+    ], highlight=0)
+
+    with st.container(key="panel_e"):
+        by_month = plan.groupby(plan.index.month)["trucks_solar"].mean()
+        months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+        month_df = pd.DataFrame({"Month": [months[m - 1] for m in by_month.index], "Trucks": by_month.values})
+        worst = month_df.loc[month_df["Trucks"].idxmin()]
+        month_df["hardest"] = month_df["Month"] == worst["Month"]
+        panel_head("Trucks the sun can charge", f"Average per day, by month (of {trucks_per_day})")
+        bars = alt.Chart(month_df).mark_bar(cornerRadiusTopLeft=8, cornerRadiusTopRight=8, size=46).encode(
+            x=alt.X("Month:N", sort=months, title=None, axis=alt.Axis(labelAngle=0, grid=False)),
+            y=alt.Y("Trucks:Q", title=None),
+            color=alt.condition("datum.hardest", alt.value(P["bar-hl"]), alt.value(P["bar"])),
+            stroke=alt.condition("datum.hardest", alt.value(P["bar-hl-stroke"]), alt.value(None)),
+            strokeWidth=alt.value(1.5),
+            tooltip=["Month", alt.Tooltip("Trucks:Q", format=".0f")],
+        )
+        label = alt.Chart(month_df[month_df["hardest"]]).mark_text(dy=-14, fontWeight="bold", color=P["card-text"]).encode(
+            x=alt.X("Month:N", sort=months), y="Trucks:Q", text=alt.Text("Trucks:Q", format=".0f"))
+        st.altair_chart(chart_style((bars + label).properties(height=300)), width="stretch")
+    takeaway(f"On {(plan['grid_kwh'] > 0).mean():.0%} of days the panels alone can't charge all {trucks_per_day} trucks. "
+             f"{worst['Month']} is the hardest month, at about {worst['Trucks']:.0f} trucks a day from solar. "
+             "A day-ahead forecast lets the hub book grid power or shift charging before those days.")
+
+    with st.container(key="panel_f"):
+        panel_head("How accurate is the forecast?", "Tested on 2023–2024, which the model never saw")
+        table(scores, {"Average error (kWh/m² per day)": 2, "R² (1 = perfect)": 2})
+        sc = scores.set_index("Method")["Average error (kWh/m² per day)"]
+        better = (sc["Baseline: monthly average"] - sc["Random forest"]) / sc["Baseline: monthly average"]
+        st.caption(f"The random forest is off by about {sc['Random forest']:.2f} kWh/m² per day, "
+                   + (f"{better:.0%} better than using the monthly average." if better > 0
+                      else "no better than using the monthly average."))
+        with st.expander("What the model relies on"):
+            imp = pd.DataFrame({"Input": importance.index, "Importance": importance.values})
+            st.altair_chart(chart_style(alt.Chart(imp).mark_bar(cornerRadiusEnd=6, color=P["bar"]).encode(
+                y=alt.Y("Input:N", sort="-x", title=None, axis=alt.Axis(grid=False)), x="Importance:Q",
+            ).properties(height=320)), width="stretch")
+
+# ---------- Page: Inputs & sources ----------
+else:
+    page_header("Inputs & sources", "Each value is quoted from a source or marked as an assumption. "
+                "Edit any value and every page updates.")
     FORMATS = {"solar_yield": ("%.0f", 10.0), "solar_cost_per_kw": ("%.0f", 10.0),
                "battery_cost_per_kwh": ("%.0f", 5.0), "diesel_price_tk": ("%.0f", 1.0),
                "grid_co2_per_kwh": ("%.3f", 0.005)}
-    values = {}
     with st.container(key="inputs_card"):
         widths = [3, 1.4, 1.6, 2.6]
         hdr = st.columns(widths, vertical_alignment="center")
@@ -331,176 +617,13 @@ with tab5:
             c = st.columns(widths, vertical_alignment="center")
             c[0].markdown(row.Parameter)
             fmt, stp = FORMATS.get(row.key, ("%.2f", 0.01))
-            values[row.key] = c[1].number_input(
-                row.Parameter, value=float(row.Value), step=stp, format=fmt,
-                key=row.key, label_visibility="collapsed",
-            )
+            v = c[1].number_input(row.Parameter, value=values[row.key], step=stp, format=fmt,
+                                  key=f"w_{row.key}", label_visibility="collapsed")
+            st.session_state[f"v_{row.key}"] = v
             c[2].markdown(row.Unit)
             c[3].markdown(row.Source)
-
-i = dict(values)
-i["night_share"] = night_share
-i["trucks_per_day"] = trucks_per_day
-
-km = int(FACTORIES.loc[FACTORIES["Factory"] == factory, "Distance (km)"].iloc[0])
-trip = co2_per_trip(km, i)
-kwh_per_trip = km * i["kwh_per_km"] / i["charge_eff"]
-D, G, S = "Diesel truck", "Electric truck (grid)", "Electric truck (solar hub)"
-
-# ---------- Tab 1: Compare trucks ----------
-with tab1:
-    intro("How much CO₂ does one container trip to the port cause?",
-          "Each truck carries one 40 ft container from the factory to Chattogram port. "
-          "We compare today's diesel truck with an electric truck charged from the national grid, "
-          "and one charged at a solar hub. Pick the factory in the sidebar.")
-    st.markdown(
-        f'<div class="strip"><span><b>Route:</b> {factory} → Chattogram port</span>'
-        f'<span>≈ {km} km</span><span>1 container (40 ft) per truck</span></div>',
-        unsafe_allow_html=True,
-    )
-    g, sh = trip[G] / trip[D] - 1, trip[S] / trip[D] - 1
-    cards([
-        (D, f"{trip[D]:.0f} kg CO₂", f"per trip · {km * i['diesel_l_per_km']:.0f} L diesel", "today's default", "diesel"),
-        (G, f"{trip[G]:.0f} kg CO₂", f"per trip · {kwh_per_trip:.0f} kWh", f"{g:+.0%} vs diesel", "grid"),
-        (S, f"{trip[S]:.0f} kg CO₂", f"per trip · {night_share:.0%} of charging from grid at night", f"{sh:+.0%} vs diesel", "solar"),
-    ])
-    step("By truck type, selected route")
-    truck_bars(trip)
-    step("All three factories")
-    rows = [{"Factory": r["Factory"], "Distance (km)": r["Distance (km)"], **co2_per_trip(r["Distance (km)"], i)}
-            for r in FACTORIES.to_dict("records")]
-    table(pd.DataFrame(rows).rename(columns={D: "Diesel (kg)", G: "Electric, grid (kg)", S: "Electric, solar hub (kg)"}))
-    takeaway(f"An electric truck on today's grid cuts CO₂ by about {-g:.0%}, because Bangladesh's power is mostly "
-             f"gas and coal. Charging from solar takes the cut to about {-sh:.0%}. Distance matters most: "
-             "the long trips from Savar and Cumilla are where cleaner trucks save the most.")
-
-# ---------- Tab 2: Switch the fleet ----------
-with tab2:
-    intro("What if some of the trucks on this route went electric?",
-          f"Move the slider to switch part of the {trucks_per_day} daily trucks to electric, and choose where they charge. "
-          "Savings are per year, against the same trips by diesel truck.")
-    a, b = st.columns([2, 1])
-    share = a.slider("Share of trucks switched to electric (%)", 0, 100, 20, step=5) / 100
-    source = b.radio("Electric trucks charge from", ["Grid", "Solar hub"], index=1, horizontal=True)
-    option = G if source == "Grid" else S
-    switched = trucks_per_day * share
-    co2_avoided_t = switched * 365 * (trip[D] - trip[option]) / 1000
-    litres_saved = switched * 365 * km * i["diesel_l_per_km"]
-    cards([
-        ("CO₂ avoided per year", f"{co2_avoided_t:,.0f} t", f"{switched:.0f} electric trucks a day · {source.lower()}", None, "grid" if source == "Grid" else "solar"),
-        ("Diesel saved per year", f"{litres_saved:,.0f} L", "fewer litres burned", None, None),
-        ("Fuel cost saved per year", f"Tk {litres_saved * i['diesel_price_tk'] / 1e7:,.1f} crore", f"diesel at Tk {i['diesel_price_tk']:.0f} per L", None, None),
-    ])
-    step("CO₂ avoided as more trucks switch")
-    shares = list(range(0, 101, 5))
-    curve = pd.DataFrame(
-        {"Charged from grid": [trucks_per_day * s / 100 * 365 * (trip[D] - trip[G]) / 1000 for s in shares],
-         "Charged at solar hub": [trucks_per_day * s / 100 * 365 * (trip[D] - trip[S]) / 1000 for s in shares]},
-        index=pd.Index(shares, name="% of trucks switched"),
-    )
-    st.line_chart(curve, y_label="t CO₂ avoided per year", color=[P["grid"], P["solar"]])
-    takeaway("Every truck switched saves the same diesel either way, but solar charging roughly doubles the CO₂ saved "
-             "compared with grid charging.")
-
-# ---------- Tab 3: Solar charging hub ----------
-h = hub(km, i)
-with tab3:
-    intro("How big would a solar charging hub need to be, and what would it cost?",
-          f"The hub charges {trucks_per_day} trucks a day for this route. Panels produce power only in daytime, so "
-          f"trucks that charge at night ({night_share:.0%}, set in the sidebar) need batteries that store daytime solar.")
-    total = h["solar_cost"] + h["battery_cost"]
-    cards([
-        ("Electricity needed per day", f"{h['kwh_day']:,.0f} kWh", f"{trucks_per_day} trucks × {kwh_per_trip:.0f} kWh", None, None),
-        ("Solar panels needed", f"{h['solar_mw']:.1f} MW", f"at {i['solar_yield']:,.0f} kWh per kW per year", None, "solar"),
-        ("Battery for night charging", f"{h['battery_mwh']:.1f} MWh", f"{night_share:.0%} of charging at night", None, None),
-        ("Build cost", f"${total:.1f} M", "solar + batteries", None, None),
-        ("CO₂ avoided per year", f"{trucks_per_day * 365 * (trip[D] - trip[S]) / 1000:,.0f} t", "vs. diesel trucks", None, None),
-    ])
-    step("Where the build cost goes")
-    st.markdown(
-        f'<div class="costbar"><div class="seg solar" style="flex:{h["solar_cost"]:.3f} 1 0">Solar panels · ${h["solar_cost"]:.1f} M</div>'
-        f'<div class="seg battery" style="flex:{h["battery_cost"]:.3f} 1 0">Batteries · ${h["battery_cost"]:.1f} M</div></div>',
-        unsafe_allow_html=True,
-    )
-    step("Hub size for each factory")
-    hub_rows = []
-    for r in FACTORIES.to_dict("records"):
-        hh, t = hub(r["Distance (km)"], i), co2_per_trip(r["Distance (km)"], i)
-        hub_rows.append({"Factory": r["Factory"], "Trip (km)": r["Distance (km)"], "Solar (MW)": hh["solar_mw"],
-                         "Battery (MWh)": hh["battery_mwh"], "Cost ($ M)": hh["solar_cost"] + hh["battery_cost"],
-                         "CO₂ avoided (t per year)": trucks_per_day * 365 * (t[D] - t[S]) / 1000})
-    table(pd.DataFrame(hub_rows), {"Solar (MW)": 1, "Battery (MWh)": 1, "Cost ($ M)": 1})
-    takeaway("Most of the cost is the panels. Charging more trucks at midday shrinks the battery, "
-             "and the hub only pays off on long routes.")
-
-# ---------- Tab 4: Charging forecast (ML) ----------
-with tab4:
-    intro("Will the hub have enough sun tomorrow to charge the trucks?",
-          "A solar hub's output changes every day, especially in the monsoon. A machine-learning model "
-          "(random forest, scikit-learn) learns tomorrow's sunlight from today's weather, using 10 years of daily "
-          "NASA POWER data for Cumilla EPZ on the Dhaka–Chattogram highway. It learns from 2015–2022 and is tested on "
-          "2023–2024, which it never saw. Each forecast is turned into a charging plan for the hub sized on tab 3.")
-    try:
-        weather = nasa_daily(23.45, 91.19)
-        scores, result, importance = train_forecast(weather)
-    except Exception as err:  # NASA unreachable or changed
-        st.error(f"Couldn't load NASA weather data right now ({type(err).__name__}). Try again in a minute.")
-        st.stop()
-
-    # turn sunlight into charging: hub output, trucks fully charged by solar, grid backup
-    plan = result.copy()
-    plan["solar_kwh"] = plan["forecast"] * h["solar_mw"] * 1000 * i["pv_efficiency"]
-    plan["actual_kwh"] = plan["actual"] * h["solar_mw"] * 1000 * i["pv_efficiency"]
-    plan["trucks_solar"] = np.minimum(np.floor(plan["solar_kwh"] / kwh_per_trip), trucks_per_day)
-    plan["grid_kwh"] = (h["kwh_day"] - plan["solar_kwh"]).clip(lower=0)
-
-    step("Step 1 · How accurate is the forecast?")
-    table(scores, {"Average error (kWh/m² per day)": 2, "R² (1 = perfect)": 2})
-    rf_err = scores.set_index("Method").loc["Random forest", "Average error (kWh/m² per day)"]
-    base_err = scores.set_index("Method").loc["Baseline: monthly average", "Average error (kWh/m² per day)"]
-    better = (base_err - rf_err) / base_err
-    takeaway(
-        f"The random forest is off by about {rf_err:.2f} kWh/m² per day on days it never saw, "
-        + (f"{better:.0%} better than just using the monthly average." if better > 0
-           else "no better than using the monthly average, so weather patterns add little here.")
-    )
-
-    step("Step 2 · Day-ahead charging plan")
-    day = st.date_input("Day to plan for (2023–2024 test period)", value=plan.index[-1].date(),
-                        min_value=plan.index[0].date(), max_value=plan.index[-1].date())
-    row = plan.loc[pd.Timestamp(day)] if pd.Timestamp(day) in plan.index else plan.iloc[-1]
-    cards([
-        ("Forecast sunlight", f"{row['forecast']:.1f} kWh/m²", f"actual: {row['actual']:.1f}", None, "solar"),
-        ("Hub solar output", f"{row['solar_kwh']:,.0f} kWh", f"need {h['kwh_day']:,.0f} kWh for {trucks_per_day} trucks", None, None),
-        ("Trucks charged by solar", f"{row['trucks_solar']:.0f} of {trucks_per_day}", f"{kwh_per_trip:.0f} kWh per truck", None, None),
-        ("Grid backup needed", f"{row['grid_kwh']:,.0f} kWh", "plan this the day before", None, "grid"),
-    ])
-    st.caption("Assumes the hub's battery can store the day's solar for trucks that charge at night.")
-
-    step("Step 3 · Trucks the sun can charge, month by month")
-    by_month = plan.groupby(plan.index.month)["trucks_solar"].mean()
-    months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
-    month_df = pd.DataFrame({"Month": [months[m - 1] for m in by_month.index], "Trucks charged by solar": by_month.values})
-    st.altair_chart(
-        alt.Chart(month_df).mark_bar(cornerRadiusEnd=4, color=P["solar"]).encode(
-            x=alt.X("Month:N", sort=months, title=None, axis=alt.Axis(labelAngle=0)),
-            y=alt.Y("Trucks charged by solar:Q", title=f"Average trucks a day (of {trucks_per_day})"),
-            tooltip=["Month", alt.Tooltip("Trucks charged by solar:Q", format=".0f")],
-        ).properties(height=260),
-        width="stretch",
-    )
-    worst = month_df.loc[month_df["Trucks charged by solar"].idxmin()]
-    short_days = (plan["grid_kwh"] > 0).mean()
-    takeaway(f"On {short_days:.0%} of days the panels alone can't charge all {trucks_per_day} trucks. "
-             f"{worst['Month']} is the hardest month, at about {worst['Trucks charged by solar']:.0f} trucks a day from solar. "
-             "A day-ahead forecast lets the hub book grid power or shift charging before those days.")
-
-    with st.expander("What the model relies on"):
-        imp = pd.DataFrame({"Input": importance.index, "Importance": importance.values})
-        st.altair_chart(
-            alt.Chart(imp).mark_bar(cornerRadiusEnd=4, color=P["green"]).encode(
-                y=alt.Y("Input:N", sort="-x", title=None), x="Importance:Q",
-            ).properties(height=320),
-            width="stretch",
-        )
-
+    if st.button("Reset all to sourced values"):
+        for row in DEFAULTS.itertuples():
+            st.session_state.pop(f"v_{row.key}", None)
+            st.session_state.pop(f"w_{row.key}", None)
+        st.rerun()
