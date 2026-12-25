@@ -1,4 +1,6 @@
 streamlit>=1.52
 pandas
+numpy
 requests
 altair
+scikit-learn
