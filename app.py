@@ -131,21 +131,19 @@ def train_forecast(weather):
 # white rounded cards, one pale-mint highlight card per page, black text.
 # Dark mode keeps its earlier colours for now (to be redesigned later).
 IS_DARK = getattr(st.context.theme, "type", None) == "dark"
-P = (
-    {  # dark mode (unchanged for now)
-        "page": "#18181b", "text": "#dcfce7", "muted": "#a7b5ab",
-        "card": "#dcfce7", "card-border": "#bbf7d0", "card-text": "#0a0a0a", "card-sub": "#14532d",
-        "hl": "#dcfce7", "hl-border": "#4ade80", "ring": "rgba(21, 128, 61, .14)", "note": "#15803d",
-        "side": "#000000", "side-text": "#ffffff", "side-muted": "#cbd5cf", "side-line": "#dcfce7",
+P_DARK = {  # dark mode: one black for page and sidebar, white text outside, black text inside cards and charts
+        "page": "#18181b", "text": "#ffffff", "muted": "#ffffff",
+        "card": "#dcfce7", "card-border": "#bbf7d0", "card-text": "#0a0a0a", "card-sub": "#0a0a0a",
+        "hl": "#dcfce7", "hl-border": "#4ade80", "ring": "rgba(21, 128, 61, .14)", "note": "#0a0a0a",
+        "side": "#18181b", "side-text": "#ffffff", "side-muted": "#ffffff", "side-line": "#dcfce7",
         "nav-active": "#dcfce7", "nav-active-text": "#0a0a0a",
         "field": "#dcfce7", "field-text": "#0a0a0a", "field-border": "#bbf7d0",
         "promo": "#1f4a3b", "promo-text": "#ffffff", "promo-icon": "#dcfce7",
-        "bar": "#86efac", "bar-hl": "#dcfce7", "bar-hl-stroke": "#4ade80",
+        "bar": "#86efac", "bar-hl": "#86efac", "bar-hl-stroke": "#86efac",
         "green": "#4ade80", "grey": "#d4d4d8", "on-grey": "#0a0a0a", "dot-ring": "rgba(5, 46, 22, .55)",
         "diesel": "#93c5fd", "grid": "#f9a8d4", "solar": "#fde047", "on-solar": "#0a0a0a",
     }
-    if IS_DARK else
-    {  # light mode: off-white page, white cards, pale mint highlights, black text
+P_LIGHT = {  # light mode: off-white page, white cards, pale mint highlights, black text
         "page": "#f3f4ef", "text": "#111111", "muted": "#5d645e",
         "card": "#ffffff", "card-border": "#e2e5dc", "card-text": "#111111", "card-sub": "#4f5650",
         "hl": "#dcfce7", "hl-border": "#bbf7d0", "ring": "rgba(21, 128, 61, .10)", "note": "#15803d",
@@ -153,19 +151,37 @@ P = (
         "nav-active": "#dcfce7", "nav-active-text": "#111111",
         "field": "#ffffff", "field-text": "#111111", "field-border": "#d9ddd2",
         "promo": "#1f4a3b", "promo-text": "#ffffff", "promo-icon": "#dcfce7",
-        "bar": "#2f6656", "bar-hl": "#dcfce7", "bar-hl-stroke": "#2f6656",
+        "bar": "#2f6656", "bar-hl": "#2f6656", "bar-hl-stroke": "#2f6656",
         "green": "#15803d", "grey": "#a1a1aa", "on-grey": "#111111", "dot-ring": "rgba(17, 17, 17, .25)",
         "diesel": "#1d4ed8", "grid": "#be185d", "solar": "#ca8a04", "on-solar": "#111111",
     }
+P = P_DARK if IS_DARK else P_LIGHT   # used only for the very first paint, before the page reports its theme
+
+def series(p):
+    return {"Diesel truck": p["diesel"], "Electric truck (grid)": p["grid"], "Electric truck (solar hub)": p["solar"]}
+
+
+def css_vars(p):
+    return "".join(f"--{k}:{v};" for k, v in p.items())
+
+
+# A small script (below) writes the theme the page is showing onto <html data-theme="...">.
+# Both palettes are in the CSS, so switching Light/Dark recolours everything at once, with no rerun.
+HIDE = "display:none!important;"
+VARS = (
+    f"html:not([data-theme]){{{css_vars(P)}}}"
+    f"html[data-theme='light']{{{css_vars(P_LIGHT)}}}"
+    f"html[data-theme='dark']{{{css_vars(P_DARK)}}}"
+    # every chart is drawn twice (light and dark colours); show only the one for the current theme
+    f"html[data-theme='light'] [class*='st-key-chartD_'],html[data-theme='dark'] [class*='st-key-chartL_'],"
+    f"html:not([data-theme]) [class*='st-key-chart{'L' if IS_DARK else 'D'}_']{{{HIDE}}}"
 )
-SERIES = {"Diesel truck": P["diesel"], "Electric truck (grid)": P["grid"], "Electric truck (solar hub)": P["solar"]}
-VARS = ":root{" + "".join(f"--{k}:{v};" for k, v in P.items()) + "}"
 
 CSS = """
-@import url('https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700&display=swap');
-html, body, [class*="css"], .stApp, .stApp * { font-family: 'DM Sans', system-ui, sans-serif; }
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+html, body, [class*="css"], .stApp, .stApp * { font-family: Inter, system-ui, sans-serif; }
 .stApp [data-testid="stIconMaterial"], .stApp [class*="material-symbols"] { font-family: 'Material Symbols Rounded' !important; }
-.block-container { padding-top: 2.2rem; max-width: 1180px; }
+.block-container { padding-top: 2rem; max-width: 1180px; }
 
 /* ----- sidebar ----- */
 [data-testid="stSidebar"] { background: var(--side); border-right: 1px solid var(--side-line); }
@@ -174,20 +190,20 @@ html, body, [class*="css"], .stApp, .stApp * { font-family: 'DM Sans', system-ui
 [data-testid="stSidebar"] [data-testid="stMarkdownContainer"] p { color: var(--side-text) !important; }
 [data-testid="stSidebar"] [data-testid="stCaptionContainer"] p { color: var(--side-muted) !important; }
 .brand { display: flex; align-items: center; gap: 12px; margin: -8px 0 22px; }
-.brand .logo { width: 44px; height: 44px; border-radius: 50%; background: #1f4a3b; display: flex; align-items: center; justify-content: center; flex: none; }
-.brand .name { font-size: 21px; font-weight: 700; color: var(--side-text); letter-spacing: -0.01em; line-height: 1.1; }
-.side-kicker { font-size: 11px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--side-muted) !important; margin: 18px 0 2px; }
+.brand .logo { width: 36px; height: 36px; border-radius: 50%; background: #1f4a3b; display: flex; align-items: center; justify-content: center; flex: none; }
+.brand .name { font-size: 17px; font-weight: 700; color: var(--side-text); letter-spacing: -0.01em; line-height: 1.1; }
+.side-kicker { font-size: 11px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--side-muted) !important; margin: 16px 0 2px; }
 
 /* page navigation: a radio group drawn as a list of pills */
 .st-key-nav, .st-key-nav [data-testid="stRadio"], .st-key-nav [role="radiogroup"] { width: 100% !important; }
 .st-key-nav [role="radiogroup"] { gap: 2px; }
 .st-key-nav [role="radiogroup"] > div { width: 100%; }
 .st-key-nav label[data-testid="stRadioOption"], .st-key-nav label[data-baseweb="radio"] {
-  width: 100%; margin: 0; padding: 10px 14px; border-radius: 12px; cursor: pointer; transition: background .15s; }
+  width: 100%; margin: 0; padding: 7px 12px; border-radius: 10px; cursor: pointer; transition: background .15s; }
 .st-key-nav label[data-testid="stRadioOption"] > div > div:first-child:not([data-testid]),
 .st-key-nav label[data-baseweb="radio"] > div:first-child { display: none; }
-.st-key-nav label p { font-size: 15.5px !important; font-weight: 600; color: var(--side-muted) !important; display: flex; align-items: center; gap: 14px; }
-.st-key-nav label p [role="img"] { font-size: 21px !important; font-weight: 300 !important; }
+.st-key-nav label p { font-size: 14px !important; font-weight: 500; color: var(--side-muted) !important; display: flex; align-items: center; gap: 12px; }
+.st-key-nav label p [role="img"] { font-size: 18px !important; font-weight: 300 !important; }
 .st-key-nav label:hover { background: rgba(0, 0, 0, .04); }
 .st-key-nav label[data-selected="true"], .st-key-nav label:has(input:checked) { background: var(--nav-active); }
 .st-key-nav label[data-selected="true"] p, .st-key-nav label:has(input:checked) p { color: var(--nav-active-text) !important; }
@@ -199,25 +215,25 @@ html, body, [class*="css"], .stApp, .stApp * { font-family: 'DM Sans', system-ui
 [data-testid="stSidebar"] [data-baseweb="select"] *, [data-testid="stSidebar"] input,
 [data-testid="stSidebar"] [data-testid="stNumberInputContainer"] button { color: var(--field-text) !important; background-color: transparent; }
 
-.promo { background: var(--promo); color: var(--promo-text); border-radius: 18px; padding: 18px; margin-top: 26px; font-size: 13.5px; line-height: 1.5; }
-.promo .ic { width: 40px; height: 40px; border-radius: 50%; background: var(--promo-icon); display: flex; align-items: center; justify-content: center; margin-bottom: 12px; }
-.promo b { display: block; font-size: 15px; margin-bottom: 4px; color: var(--promo-text); }
+.promo { background: var(--promo); color: var(--promo-text); border-radius: 14px; padding: 14px 16px; margin-top: 22px; font-size: 12.5px; line-height: 1.5; }
+.promo .ic { width: 32px; height: 32px; border-radius: 50%; background: var(--promo-icon); display: flex; align-items: center; justify-content: center; margin-bottom: 10px; }
+.promo b { display: block; font-size: 13.5px; margin-bottom: 4px; color: var(--promo-text); }
 
 /* ----- page header ----- */
-.page-title { font-size: 46px; font-weight: 700; letter-spacing: -0.025em; line-height: 1.08; color: var(--text); margin: 0 0 8px; }
-.page-sub { font-size: 15.5px; color: var(--muted); line-height: 1.55; max-width: 720px; margin: 0 0 6px; }
+.page-title { font-size: 30px; font-weight: 700; letter-spacing: -0.01em; line-height: 1.2; color: var(--text); margin: 0 0 8px; }
+.page-sub { font-size: 14px; color: var(--muted); line-height: 1.55; max-width: 720px; margin: 0 0 6px; }
 .st-key-factory_pick [data-testid="stButtonGroup"] { background: var(--card-border); padding: 4px; border-radius: 999px; display: inline-flex; float: right; }
-.st-key-factory_pick button { border: 0 !important; border-radius: 999px !important; background: transparent !important; padding: 6px 16px !important; }
-.st-key-factory_pick button p { font-weight: 600; color: var(--muted); }
+.st-key-factory_pick button { border: 0 !important; border-radius: 999px !important; background: transparent !important; padding: 4px 14px !important; }
+.st-key-factory_pick button p { font-size: 13px; font-weight: 600; color: var(--card-sub); }
 .st-key-factory_pick button[kind$="Active"], .st-key-factory_pick button[aria-checked="true"] { background: var(--card) !important; box-shadow: 0 1px 3px rgba(0,0,0,.10); }
-.st-key-factory_pick button[kind$="Active"] p, .st-key-factory_pick button[aria-checked="true"] p { color: var(--text); }
+.st-key-factory_pick button[kind$="Active"] p, .st-key-factory_pick button[aria-checked="true"] p { color: var(--card-text); }
 
 /* ----- cards ----- */
 @keyframes tilt  { 0% { transform: rotate(0); } 20% { transform: rotate(-3deg); } 45% { transform: rotate(3deg); } 70% { transform: rotate(-1.5deg); } 100% { transform: rotate(0); } }
 @keyframes tilt2 { 0% { transform: rotate(0); } 20% { transform: rotate(-3deg); } 45% { transform: rotate(3deg); } 70% { transform: rotate(-1.5deg); } 100% { transform: rotate(0); } }
-.cards { display: flex; flex-wrap: wrap; gap: 18px; margin: 10px 0 14px; }
-.card { flex: 1 1 170px; min-width: 0; position: relative; overflow: hidden; display: flex; flex-direction: column; gap: 10px;
-        background: var(--card); border: 1px solid var(--card-border); border-radius: 22px; padding: 26px 28px;
+.cards { display: flex; flex-wrap: wrap; gap: 12px; margin: 8px 0 12px; }
+.card { flex: 1 1 150px; min-width: 0; position: relative; overflow: hidden; display: flex; flex-direction: column; gap: 6px;
+        background: var(--card); border: 1px solid var(--card-border); border-radius: 14px; padding: 16px 18px;
         cursor: pointer; outline: none; transform-origin: 50% 60%; }
 .card:active { animation: tilt2 .6s ease-in-out; }
 .card:focus:not(:active) { animation: tilt .6s ease-in-out; }
@@ -225,77 +241,89 @@ html, body, [class*="css"], .stApp, .stApp * { font-family: 'DM Sans', system-ui
 @media (prefers-reduced-motion: reduce) { .card:focus, .card:active { animation: none; } }
 .card.hl { background: var(--hl); border-color: var(--hl-border); }
 .card > * { position: relative; z-index: 1; }
-.card.hl::after { content: ""; position: absolute; top: -62px; right: -62px; width: 130px; height: 130px; border-radius: 50%;
-                  border: 22px solid var(--ring); pointer-events: none; }
-.card .lab { display: flex; align-items: center; gap: 8px; font-size: 12.5px; font-weight: 700; letter-spacing: .12em;
+.card.hl::after { content: ""; position: absolute; top: -48px; right: -48px; width: 100px; height: 100px; border-radius: 50%;
+                  border: 16px solid var(--ring); pointer-events: none; }
+.card .lab { display: flex; align-items: center; gap: 8px; font-size: 11.5px; font-weight: 600; letter-spacing: .06em;
              text-transform: uppercase; color: var(--card-sub); }
 .card .val { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; color: var(--card-text); }
-.card .num { font-size: clamp(30px, 3.2vw, 46px); font-weight: 600; letter-spacing: -0.03em; line-height: 1; }
-.card .unit { font-size: 15px; font-weight: 600; color: var(--card-sub); }
-.card .sub { font-size: 14px; font-weight: 500; color: var(--card-sub); }
-.card .note { font-size: 13.5px; font-weight: 600; color: var(--note); }
+.card .num { font-size: clamp(20px, 2vw, 28px); font-weight: 700; letter-spacing: -0.01em; line-height: 1; }
+.card .unit { font-size: 13px; font-weight: 600; color: var(--card-sub); }
+.card .sub { font-size: 13px; font-weight: 500; color: var(--card-sub); }
+.card .note { font-size: 12px; font-weight: 600; color: var(--note); }
 .dot { width: 10px; height: 10px; border-radius: 50%; flex: none; box-shadow: 0 0 0 1.5px var(--dot-ring); }
 
 /* ----- panels: sections that hold a chart or table ----- */
 .st-key-panel_a, .st-key-panel_b, .st-key-panel_c, .st-key-panel_d, .st-key-panel_e, .st-key-panel_f {
-  background: var(--card); border: 1px solid var(--card-border); border-radius: 22px; padding: 26px 30px 18px; margin: 4px 0 14px; }
-.panel-title { font-size: 19px; font-weight: 700; color: var(--card-text); margin: 0; }
-.panel-sub { font-size: 14px; color: var(--card-sub); margin: 2px 0 4px; }
+  background: var(--card); border: 1px solid var(--card-border); border-radius: 14px; padding: 16px 20px 10px; margin: 4px 0 12px; }
+.panel-title { font-size: 16px; font-weight: 700; color: var(--card-text); margin: 0; }
+.panel-sub { font-size: 13px; color: var(--card-sub); margin: 2px 0 4px; }
+[class*="st-key-panel_"] [data-testid="stCaptionContainer"] p, [class*="st-key-panel_"] [data-testid="stExpander"] summary,
+[class*="st-key-panel_"] [data-testid="stExpander"] summary p, [class*="st-key-panel_"] [data-testid="stExpander"] summary svg { color: var(--card-text) !important; fill: var(--card-text); }
+[class*="st-key-panel_"] [data-testid="stExpander"] details { border-color: var(--card-border) !important; background: transparent !important; }
+[class*="st-key-panel_"] [data-testid="stExpander"] summary, [class*="st-key-panel_"] [data-testid="stExpander"] summary:hover { background: transparent !important; }
+[class*="st-key-panel_"] [data-testid="stCaptionContainer"], [class*="st-key-panel_"] [data-testid="stCaptionContainer"] * { color: var(--card-text) !important; opacity: 1 !important; }
 
-.strip { display: flex; flex-wrap: wrap; gap: 8px 26px; margin: 8px 0 4px; font-size: 14.5px; color: var(--muted); }
+.strip { display: flex; flex-wrap: wrap; gap: 8px 26px; margin: 6px 0 4px; font-size: 13.5px; color: var(--muted); }
 .strip b { color: var(--text); }
-.take { background: var(--hl); border: 1px solid var(--hl-border); border-radius: 18px;
-        padding: 16px 22px; margin: 8px 0 14px; color: var(--card-text); font-size: 14.5px; line-height: 1.55; }
+.take { background: var(--hl); border: 1px solid var(--hl-border); border-radius: 12px;
+        padding: 12px 18px; margin: 8px 0 12px; color: var(--card-text); font-size: 14px; line-height: 1.55; }
 
 .tbl-wrap { overflow-x: auto; margin: 6px 0 4px; }
-.tbl { width: 100%; min-width: 560px; border-collapse: separate; border-spacing: 0; font-size: 14.5px; color: var(--card-text); }
-.tbl th, .tbl td { padding: 11px 10px; border: 0 !important; border-bottom: 1px solid var(--card-border) !important; text-align: left; }
+.tbl { width: 100%; min-width: 560px; border-collapse: separate; border-spacing: 0; font-size: 14px; color: var(--card-text); }
+.tbl th, .tbl td { padding: 8px 10px; border: 0 !important; border-bottom: 1px solid var(--card-border) !important; text-align: left; }
 .tbl tbody tr:last-child td { border-bottom: 0 !important; }
-.tbl th { font-size: 12px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--card-sub); }
+.tbl th { font-size: 12px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--card-sub); }
 .tbl td.num, .tbl th.num { text-align: right; font-variant-numeric: tabular-nums; }
 .tbl tbody tr:last-child td { border-bottom: 0; }
 
-.costbar { display: flex; height: 40px; margin: 10px 0 8px; border-radius: 10px; overflow: hidden; font-size: 13.5px; font-weight: 600; }
+.costbar { display: flex; height: 34px; margin: 8px 0 8px; border-radius: 8px; overflow: hidden; font-size: 13px; font-weight: 600; }
 .costbar .seg { display: flex; align-items: center; min-width: 0; padding: 0 14px; white-space: nowrap; overflow: hidden; }
 .costbar .solar { background: var(--solar); color: var(--on-solar); }
 .costbar .battery { background: var(--grey); color: var(--on-grey); }
 
-/* inputs page */
-.st-key-inputs_card [data-testid="stHorizontalBlock"] { border-bottom: 1px solid var(--card-border); padding: 6px 0; }
-.st-key-inputs_card [data-testid="stHorizontalBlock"]:last-child { border-bottom: 0; }
-.st-key-inputs_card p { color: var(--card-text) !important; margin: 0; font-size: 14.5px; }
-.st-key-inputs_card .hdr { color: var(--card-sub); font-size: 12px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; }
-.st-key-inputs_card [data-baseweb="input"], .st-key-inputs_card [data-testid="stNumberInputContainer"] { background: #ffffff !important; border-radius: 10px !important; }
-.st-key-inputs_card input, .st-key-inputs_card [data-testid="stNumberInputContainer"] button { color: #111111 !important; background: #ffffff !important; }
-.st-key-theme_sync { display: none; }
+/* inputs page: tables with a black grid */
+.st-key-inputs_card { background: var(--card); border: 1px solid #000; border-radius: 0; gap: 0 !important; margin: 6px 0 14px; }
+.st-key-inputs_card > [data-testid="stLayoutWrapper"] { border-bottom: 1px solid #000; }
+.st-key-inputs_card > [data-testid="stLayoutWrapper"]:last-child { border-bottom: 0; }
+.st-key-inputs_card [data-testid="stHorizontalBlock"] { gap: 0 !important; align-items: stretch !important; }
+.st-key-inputs_card [data-testid="stColumn"] { padding: 6px 12px; border-right: 1px solid #000; display: flex; flex-direction: column; justify-content: center; }
+.st-key-inputs_card [data-testid="stColumn"]:last-child { border-right: 0; }
+.st-key-inputs_card .st-key-hdr_row { background: var(--hl); gap: 0 !important; }
+.st-key-inputs_card .st-key-hdr_row [data-testid="stColumn"] { padding: 10px 12px; min-height: 40px; }
+.st-key-inputs_card [data-testid="stColumn"] > [data-testid="stVerticalBlock"] { justify-content: center; flex: 1 1 auto; gap: 0 !important; }
+.st-key-inputs_card [data-testid="stColumn"] [data-testid="stMarkdownContainer"] { margin-bottom: 0 !important; }
+.st-key-inputs_card [data-testid="stColumn"] [data-testid="stMarkdownContainer"] p { line-height: 1.45; }
+.st-key-inputs_card p { color: var(--card-text) !important; margin: 0; font-size: 14px; }
+.st-key-inputs_card .hdr { color: var(--card-text); font-size: 12px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
+.st-key-inputs_card [data-baseweb="input"], .st-key-inputs_card [data-baseweb="input"] > div, .st-key-inputs_card [data-testid="stNumberInputContainer"] {
+  background: transparent !important; border: 1px solid var(--card-border) !important; border-radius: 6px !important; }
+.st-key-inputs_card input, .st-key-inputs_card [data-testid="stNumberInputContainer"] button { color: var(--card-text) !important; background: transparent !important; }
+.st-key-inputs_card [data-testid="stNumberInputContainer"] button svg { fill: var(--card-text); }
+.tbl.grid { border-collapse: collapse; border: 1px solid #000; background: var(--card); }
+.tbl.grid th, .tbl.grid td, .tbl.grid tbody tr:last-child td { border: 1px solid #000 !important; padding: 8px 12px; }
+.tbl.grid th { background: var(--hl); color: var(--card-text); font-weight: 700; }
+.input-title { font-size: 16px; font-weight: 700; color: var(--text); margin: 14px 0 2px; }
 """
 st.markdown(f"<style>{VARS}{CSS}</style>", unsafe_allow_html=True)
 
-# Switching Light/Dark in the app menu doesn't rerun the app, so st.context.theme would keep
-# the old value. This watcher checks the page background and, when it no longer matches the
-# colours drawn, presses the hidden "Sync theme" button to rerun once.
-THEME_WATCHER = (
-    f"""<script>
-    const doc = window.parent.document;
-    const drawn = "{'dark' if IS_DARK else 'light'}";
-    let pressed = false;
-    function shown() {{
-      const app = doc.querySelector('.stApp');
-      if (!app) return null;
-      const rgb = getComputedStyle(app).backgroundColor.match(/\\d+/g);
-      if (!rgb) return null;
-      const light = 0.299 * rgb[0] + 0.587 * rgb[1] + 0.114 * rgb[2];
-      return light < 128 ? 'dark' : 'light';
-    }}
-    setInterval(() => {{
-      const t = shown();
-      if (t && t !== drawn && !pressed) {{
-        const btn = doc.querySelector('.st-key-theme_sync button');
-        if (btn) {{ pressed = true; btn.click(); }}
-      }}
-    }}, 400);
-    </script>"""
-)
+# Switching Light/Dark in the app menu doesn't rerun the app. This script reads the page's
+# background and writes the theme onto <html data-theme="light|dark">; the CSS above holds both
+# palettes, so colours change in the same instant as Streamlit's own theme. No rerun, no flicker.
+THEME_WATCHER = """<script>
+const doc = window.parent.document;
+function sync() {
+  const app = doc.querySelector('.stApp');
+  if (!app) return;
+  const rgb = getComputedStyle(app).backgroundColor.match(/\\d+/g);
+  if (!rgb) return;
+  const t = (0.299 * rgb[0] + 0.587 * rgb[1] + 0.114 * rgb[2]) < 128 ? 'dark' : 'light';
+  if (doc.documentElement.dataset.theme !== t) doc.documentElement.dataset.theme = t;
+}
+sync();
+new MutationObserver(sync).observe(doc.head, {childList: true, subtree: true, characterData: true});
+new MutationObserver(sync).observe(doc.body, {attributes: true, subtree: true, attributeFilter: ['class', 'style']});
+setInterval(sync, 250);
+</script>"""
 if hasattr(st, "iframe"):          # Streamlit 1.5x and later
     st.iframe(THEME_WATCHER, height=1)
 else:                              # older Streamlit
@@ -323,7 +351,7 @@ def cards(items, highlight=None):
     st.markdown(f'<div class="cards">{html}</div>', unsafe_allow_html=True)
 
 
-def table(df, decimals=None):
+def table(df, decimals=None, grid=False):
     decimals = decimals or {}
     nums = [c for c in df.columns if pd.api.types.is_numeric_dtype(df[c])]
     head = "".join(f'<th class="{"num" if c in nums else ""}">{c}</th>' for c in df.columns)
@@ -334,7 +362,7 @@ def table(df, decimals=None):
             for c in df.columns
         )
         body += f"<tr>{cells}</tr>"
-    st.markdown(f'<div class="tbl-wrap"><table class="tbl"><thead><tr>{head}</tr></thead><tbody>{body}</tbody></table></div>',
+    st.markdown(f'<div class="tbl-wrap"><table class="tbl{" grid" if grid else ""}"><thead><tr>{head}</tr></thead><tbody>{body}</tbody></table></div>',
                 unsafe_allow_html=True)
 
 
@@ -347,23 +375,33 @@ def takeaway(text):
     st.markdown(f'<div class="take"><b>Takeaway:</b> {text}</div>', unsafe_allow_html=True)
 
 
-def chart_style(chart):
-    return chart.configure(background="transparent").configure_view(strokeWidth=0).configure_axis(
-        grid=True, gridColor=P["card-border"], gridDash=[3, 3], domain=False, ticks=False,
-        labelColor=P["card-sub"], titleColor=P["card-sub"], labelFontSize=12, labelFont="DM Sans", titleFont="DM Sans",
-    )
+def chart_style(chart, p):
+    return chart.configure(background="transparent", font="Inter").configure_view(strokeWidth=0).configure_axis(
+        grid=True, gridColor=p["card-border"], gridDash=[3, 3], domain=False, ticks=False,
+        labelColor=p["card-sub"], titleColor=p["card-sub"], labelFontSize=12,
+    ).configure_legend(labelColor=p["card-sub"], labelFontSize=12)
+
+
+_charts = [0]
+
+
+def show_chart(make):
+    """Draw a chart in light and in dark colours; the CSS shows only the one for the current theme."""
+    _charts[0] += 1
+    for tag, p in (("L", P_LIGHT), ("D", P_DARK)):
+        with st.container(key=f"chart{tag}_{_charts[0]}"):
+            st.altair_chart(chart_style(make(p), p), width="stretch")
 
 
 def truck_bars(values, label="kg CO₂ per trip"):
     """One bar per truck type: blue diesel, pink grid, yellow solar hub."""
     df = pd.DataFrame({"Mode": list(values.keys()), label: list(values.values())})
-    chart = alt.Chart(df).mark_bar(cornerRadiusEnd=6, height=30).encode(
+    show_chart(lambda p: alt.Chart(df).mark_bar(cornerRadiusEnd=6, height=26).encode(
         y=alt.Y("Mode:N", sort=list(values.keys()), title=None, axis=alt.Axis(labelLimit=220, grid=False)),
         x=alt.X(f"{label}:Q"),
-        color=alt.Color("Mode:N", scale=alt.Scale(domain=list(SERIES), range=list(SERIES.values())), legend=None),
+        color=alt.Color("Mode:N", scale=alt.Scale(domain=list(series(p)), range=list(series(p).values())), legend=None),
         tooltip=["Mode", alt.Tooltip(f"{label}:Q", format=",.0f")],
-    ).properties(height=46 * len(values) + 40)
-    st.altair_chart(chart_style(chart), width="stretch")
+    ).properties(height=40 * len(values) + 40))
 
 
 def page_header(title, sub):
@@ -403,7 +441,6 @@ with st.sidebar:
     st.markdown(f'<div class="promo"><div class="ic">{BOLT}</div><b>Garment exports, cleaner</b>'
                 'Every number comes from a cited source or a labelled assumption. See Inputs & sources.</div>',
                 unsafe_allow_html=True)
-    st.button("Sync theme", key="theme_sync")  # hidden; pressed by the theme watcher
 
 # Inputs live in session state, so edits survive switching pages
 values = {}
@@ -491,13 +528,12 @@ elif page == "fleet":
             "t CO₂ per year": [trucks_per_day * s / 100 * 365 * (trip[D] - trip[G]) / 1000 for s in shares]
                               + [trucks_per_day * s / 100 * 365 * (trip[D] - trip[S]) / 1000 for s in shares],
         })
-        line = alt.Chart(curve).mark_line(strokeWidth=3).encode(
+        show_chart(lambda p: alt.Chart(curve).mark_line(strokeWidth=3).encode(
             x="% of trucks switched:Q", y="t CO₂ per year:Q",
             color=alt.Color("Charging:N", scale=alt.Scale(domain=["Charged from grid", "Charged at solar hub"],
-                                                          range=[P["grid"], P["solar"]]),
+                                                          range=[p["grid"], p["solar"]]),
                             legend=alt.Legend(orient="top", title=None)),
-        ).properties(height=300)
-        st.altair_chart(chart_style(line), width="stretch")
+        ).properties(height=280))
     takeaway("Every truck switched saves the same diesel either way, but solar charging roughly doubles the CO₂ saved "
              "compared with grid charging.")
 
@@ -572,17 +608,17 @@ elif page == "forecast":
         worst = month_df.loc[month_df["Trucks"].idxmin()]
         month_df["hardest"] = month_df["Month"] == worst["Month"]
         panel_head("Trucks the sun can charge", f"Average per day, by month (of {trucks_per_day})")
-        bars = alt.Chart(month_df).mark_bar(cornerRadiusTopLeft=8, cornerRadiusTopRight=8, size=46).encode(
-            x=alt.X("Month:N", sort=months, title=None, axis=alt.Axis(labelAngle=0, grid=False)),
-            y=alt.Y("Trucks:Q", title=None),
-            color=alt.condition("datum.hardest", alt.value(P["bar-hl"]), alt.value(P["bar"])),
-            stroke=alt.condition("datum.hardest", alt.value(P["bar-hl-stroke"]), alt.value(None)),
-            strokeWidth=alt.value(1.5),
-            tooltip=["Month", alt.Tooltip("Trucks:Q", format=".0f")],
-        )
-        label = alt.Chart(month_df[month_df["hardest"]]).mark_text(dy=-14, fontWeight="bold", color=P["card-text"]).encode(
-            x=alt.X("Month:N", sort=months), y="Trucks:Q", text=alt.Text("Trucks:Q", format=".0f"))
-        st.altair_chart(chart_style((bars + label).properties(height=300)), width="stretch")
+        def month_chart(p):
+            bars = alt.Chart(month_df).mark_bar(cornerRadiusTopLeft=6, cornerRadiusTopRight=6, size=38).encode(
+                x=alt.X("Month:N", sort=months, title=None, axis=alt.Axis(labelAngle=0, grid=False)),
+                y=alt.Y("Trucks:Q", title=None),
+                color=alt.condition("datum.hardest", alt.value(p["bar-hl"]), alt.value(p["bar"])),
+                stroke=alt.condition("datum.hardest", alt.value(p["bar-hl-stroke"]), alt.value(None)),
+                strokeWidth=alt.value(1.5),
+                tooltip=["Month", alt.Tooltip("Trucks:Q", format=".0f")],
+            )
+            return bars.properties(height=280)
+        show_chart(month_chart)
     takeaway(f"On {(plan['grid_kwh'] > 0).mean():.0%} of days the panels alone can't charge all {trucks_per_day} trucks. "
              f"{worst['Month']} is the hardest month, at about {worst['Trucks']:.0f} trucks a day from solar. "
              "A day-ahead forecast lets the hub book grid power or shift charging before those days.")
@@ -597,9 +633,9 @@ elif page == "forecast":
                       else "no better than using the monthly average."))
         with st.expander("What the model relies on"):
             imp = pd.DataFrame({"Input": importance.index, "Importance": importance.values})
-            st.altair_chart(chart_style(alt.Chart(imp).mark_bar(cornerRadiusEnd=6, color=P["bar"]).encode(
-                y=alt.Y("Input:N", sort="-x", title=None, axis=alt.Axis(grid=False)), x="Importance:Q",
-            ).properties(height=320)), width="stretch")
+            show_chart(lambda p: alt.Chart(imp).mark_bar(cornerRadiusEnd=6, color=p["bar"]).encode(
+                y=alt.Y("Input:N", sort="-x", title=None, axis=alt.Axis(grid=False, labelOverlap=False)), x="Importance:Q",
+            ).properties(height=360))
 
 # ---------- Page: Inputs & sources ----------
 else:
@@ -608,11 +644,13 @@ else:
     FORMATS = {"solar_yield": ("%.0f", 10.0), "solar_cost_per_kw": ("%.0f", 10.0),
                "battery_cost_per_kwh": ("%.0f", 5.0), "diesel_price_tk": ("%.0f", 1.0),
                "grid_co2_per_kwh": ("%.3f", 0.005)}
+    st.markdown('<div class="input-title">Values used in every calculation</div>', unsafe_allow_html=True)
     with st.container(key="inputs_card"):
         widths = [3, 1.4, 1.6, 2.6]
-        hdr = st.columns(widths, vertical_alignment="center")
-        for col, name in zip(hdr, ["Parameter", "Value", "Unit", "Source"]):
-            col.markdown(f'<span class="hdr">{name}</span>', unsafe_allow_html=True)
+        with st.container(key="hdr_row"):
+            hdr = st.columns(widths, vertical_alignment="center")
+            for col, name in zip(hdr, ["Parameter", "Value", "Unit", "Source"]):
+                col.markdown(f'<span class="hdr">{name}</span>', unsafe_allow_html=True)
         for row in DEFAULTS.itertuples():
             c = st.columns(widths, vertical_alignment="center")
             c[0].markdown(row.Parameter)
@@ -622,6 +660,13 @@ else:
             st.session_state[f"v_{row.key}"] = v
             c[2].markdown(row.Unit)
             c[3].markdown(row.Source)
+    st.markdown('<div class="input-title">Routes</div>', unsafe_allow_html=True)
+    table(pd.DataFrame({
+        "Factory": ["Karnaphuli EPZ", "Brandix Casualwear Bangladesh Ltd", "Sharaf Apparels Ltd"],
+        "Location": ["Chattogram", "Cumilla EPZ", "Narashinghapur, Ashulia, Savar"],
+        "Trip to Chattogram port (km)": [6, 167, 300],
+        "Source": ["BEPZA", "BEPZA (Cumilla EPZ); factory listed on Panjiva", "Approximate road distance; address from Panjiva"],
+    }), grid=True)
     if st.button("Reset all to sourced values"):
         for row in DEFAULTS.itertuples():
             st.session_state.pop(f"v_{row.key}", None)
