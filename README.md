@@ -98,6 +98,7 @@ Distances come from BEPZA and the factory addresses.
 ## Run it yourself
 
 ```bash
+https://cleaner-trucks-for-garment-exports-3w6dg4yrzcf2ssgyxufsod.streamlit.app/
 git clone <this-repo>
 cd <this-repo>
 pip install -r requirements.txt
