@@ -1,26 +1,28 @@
 [client]
 toolbarMode = "viewer"
 
-# Light mode: dark green accents, white cards
+# Light mode: off-white page and sidebar, white cards, pale mint highlights, black text
 [theme.light]
-primaryColor = "#15803d"
-backgroundColor = "#f4f4f5"
+primaryColor = "#2f6656"
+backgroundColor = "#f3f4ef"
 secondaryBackgroundColor = "#ffffff"
-textColor = "#18181b"
+textColor = "#111111"
+borderColor = "#e2e5dc"
+baseRadius = "0.75rem"
 
 [theme.light.sidebar]
-backgroundColor = "#15803d"
+backgroundColor = "#f8f9f4"
 secondaryBackgroundColor = "#ffffff"
-textColor = "#18181b"
+textColor = "#111111"
 
-# Dark mode: light green accents, white text on the dark page
+# Dark mode: same black for page and sidebar, white text outside cards
 [theme.dark]
 primaryColor = "#4ade80"
 backgroundColor = "#18181b"
 secondaryBackgroundColor = "#27272a"
-textColor = "#fafafa"
+textColor = "#ffffff"
 
 [theme.dark.sidebar]
-backgroundColor = "#86efac"
-secondaryBackgroundColor = "#ffffff"
-textColor = "#052e16"
+backgroundColor = "#18181b"
+secondaryBackgroundColor = "#dcfce7"
+textColor = "#0a0a0a"
