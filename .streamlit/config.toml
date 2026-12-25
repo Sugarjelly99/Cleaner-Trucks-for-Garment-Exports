@@ -26,3 +26,7 @@ textColor = "#ffffff"
 backgroundColor = "#18181b"
 secondaryBackgroundColor = "#dcfce7"
 textColor = "#0a0a0a"
+[theme.dark.sidebar]
+backgroundColor = "#18181b"
+secondaryBackgroundColor = "#dcfce7"
+textColor = "#0a0a0a"
